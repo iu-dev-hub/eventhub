@@ -138,9 +138,6 @@ def publish(event_id):
     try:
         ok, event, errors = services.publish_event(db, event_id, g.user_id)
     except services.EventPermissionError as exc:
-        if is_html:
-            flash(str(exc), "error")
-            return redirect(url_for("events.index"))
         return jsonify({"error": str(exc)}), 403
 
     if not ok:
