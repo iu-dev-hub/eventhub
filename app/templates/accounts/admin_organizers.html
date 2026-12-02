@@ -5,7 +5,8 @@
 {% endblock %}
 {% block content %}
 <h1>Organizatör Onayları</h1>
-<p>Onay bekleyen organizatörler</p>
+<section id="pending-organizers" aria-labelledby="pending-heading">
+<h2 id="pending-heading">Onay bekleyen organizatörler</h2>
 {% if organizers %}
 <ul class="organizer-approval-list">
   {% for organizer in organizers %}
@@ -26,5 +27,24 @@
 {% else %}
 <p>Onay bekleyen organizatör bulunmuyor.</p>
 {% endif %}
+</section>
+<section id="approved-organizers" aria-labelledby="approved-heading">
+<h2 id="approved-heading">Onaylı organizatörler</h2>
+{% if approved_organizers %}
+<ul class="organizer-approval-list">
+  {% for organizer in approved_organizers %}
+  <li class="organizer-approval-card">
+    <div>
+      <h2>{{ (organizer.first_name ~ ' ' ~ organizer.last_name)|trim or 'Organizatör' }}</h2>
+      <p>{{ organizer.email }}</p>
+      <p>Onaylandı</p>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Onaylı organizatör bulunmuyor.</p>
+{% endif %}
+</section>
 <a class="btn btn-outline" href="{{ url_for('accounts.index') }}">Hesaplara Dön</a>
 {% endblock %}

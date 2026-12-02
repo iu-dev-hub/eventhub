@@ -21,6 +21,7 @@ from app.accounts.services import (
     change_password,
     create_password_reset_token,
     get_user_by_id,
+    list_approved_organizers,
     list_pending_organizers,
     register_user,
     reset_password_with_token,
@@ -294,6 +295,7 @@ def admin_organizers():
     return render_template(
         "accounts/admin_organizers.html",
         organizers=list_pending_organizers(),
+        approved_organizers=list_approved_organizers(),
         csrf_token=organizer_approval_csrf_token(),
     )
 
