@@ -31,8 +31,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     # Her ekip Sprint 1'de kendi modülünü buraya kaydeder (alfabetik sırayla).
     # -----------------------------------------------------------------------
     from app.accounts import bp as accounts_bp
+    from app.accounts.cli import create_admin_command
 
     app.register_blueprint(accounts_bp)
+    app.cli.add_command(create_admin_command)
 
     from app.events import bp as events_bp
 
