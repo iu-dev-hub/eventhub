@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from app.core.db import get_db
 
 # İş kuralı sabitleri
@@ -28,17 +29,23 @@ def count_active_tickets(event_id: int) -> int:
     )
     return row["total"]
 
+
 def count_user_tickets_for_event(user_id: int, event_id: int) -> int:
     """Kullanıcının ilgili etkinlikteki aktif bilet sayısını döndürür (US #208)."""
-    row = get_db().execute(
-        """
+    row = (
+        get_db()
+        .execute(
+            """
         SELECT COUNT(*) AS total
         FROM tickets
         WHERE user_id = ? AND event_id = ? AND status IN (?, ?)
         """,
-        (user_id, event_id, *ACTIVE_TICKET_STATUSES),
-    ).fetchone()
+            (user_id, event_id, *ACTIVE_TICKET_STATUSES),
+        )
+        .fetchone()
+    )
     return row["total"] if row else 0
+
 
 def get_remaining_capacity(event_id: int) -> int:
     """Etkinliğin kalan kontenjanını hesaplar."""
@@ -65,7 +72,7 @@ def purchase_ticket(event_id: int, user_id: int) -> int:
     remaining = get_remaining_capacity(event_id)
     if remaining <= 0:
         raise ValueError("Kontenjan dolu. Bilet satın alınamadı.")
-        
+
     # US #208 — Kullanıcı başına limit kontrolü
     user_ticket_count = count_user_tickets_for_event(user_id, event_id)
     if user_ticket_count >= MAX_TICKETS_PER_USER_PER_EVENT:
@@ -105,8 +112,6 @@ def cancel_ticket(ticket_id: int) -> None:
     )
     db.commit()
 
-from datetime import datetime, timedelta
-
 
 def reserve_ticket(event_id: int, user_id: int) -> int:
     """Ücretli etkinlik için 15 dakikalık geçici rezervasyon oluşturur (US #211)."""
@@ -125,7 +130,7 @@ def reserve_ticket(event_id: int, user_id: int) -> int:
         INSERT INTO tickets (event_id, user_id, status, created_at)
         VALUES (?, ?, 'reserved', datetime('now'))
         """,
-        (event_id, user_id)
+        (event_id, user_id),
     )
     db.commit()
     return cursor.lastrowid
@@ -134,7 +139,9 @@ def reserve_ticket(event_id: int, user_id: int) -> int:
 def cancel_expired_reservations() -> int:
     """15 dakikadan eski, ödenmemiş (reserved) biletleri iptal eder (US #211)."""
     db = get_db()
-    cutoff = (datetime.utcnow() - timedelta(minutes=PAYMENT_TIMEOUT_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
+    cutoff = (datetime.utcnow() - timedelta(minutes=PAYMENT_TIMEOUT_MINUTES)).strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
 
     cursor = db.execute(
         """
@@ -143,7 +150,7 @@ def cancel_expired_reservations() -> int:
         WHERE status = 'reserved'
           AND created_at < ?
         """,
-        (cutoff,)
+        (cutoff,),
     )
     db.commit()
     return cursor.rowcount
@@ -153,7 +160,6 @@ def confirm_reservation(ticket_id: int) -> None:
     """Ödeme başarılı olunca reserved bileti paid yapar."""
     db = get_db()
     db.execute(
-        "UPDATE tickets SET status = 'paid' WHERE id = ? AND status = 'reserved'",
-        (ticket_id,)
+        "UPDATE tickets SET status = 'paid' WHERE id = ? AND status = 'reserved'", (ticket_id,)
     )
     db.commit()
