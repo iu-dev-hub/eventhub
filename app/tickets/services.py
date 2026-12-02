@@ -3,6 +3,8 @@ from app.core.db import get_db
 # İş kuralı sabitleri
 ACTIVE_TICKET_STATUSES = ("reserved", "paid")  # Kontenjandan düşülen aktif/beklemedeki durumlar
 CANCELLED_STATUS = "cancelled"
+# US #208 — Kullanıcı başına etkinlik bazlı bilet limiti
+MAX_TICKETS_PER_USER_PER_EVENT = 4
 
 def count_active_tickets(event_id: int) -> int:
     """Etkinlik için kontenjandan düşülen toplam bilet sayısını hesaplar (BR-3.2)."""
@@ -15,6 +17,18 @@ def count_active_tickets(event_id: int) -> int:
         (event_id, *ACTIVE_TICKET_STATUSES),
     ).fetchone()
     return row["total"]
+
+def count_user_tickets_for_event(user_id: int, event_id: int) -> int:
+    """Kullanıcının ilgili etkinlikteki aktif bilet sayısını döndürür (US #208)."""
+    row = get_db().execute(
+        """
+        SELECT COUNT(*) AS total
+        FROM tickets
+        WHERE user_id = ? AND event_id = ? AND status IN (?, ?)
+        """,
+        (user_id, event_id, *ACTIVE_TICKET_STATUSES),
+    ).fetchone()
+    return row["total"] if row else 0
 
 def get_remaining_capacity(event_id: int) -> int:
     """Etkinliğin kalan kontenjanını hesaplar."""
@@ -43,6 +57,13 @@ def purchase_ticket(event_id: int, user_id: int) -> int:
     if remaining <= 0:
         raise ValueError("Kontenjan dolu. Bilet satın alınamadı.")
         
+    # US #208 — Kullanıcı başına limit kontrolü
+    user_ticket_count = count_user_tickets_for_event(user_id, event_id)
+    if user_ticket_count >= MAX_TICKETS_PER_USER_PER_EVENT:
+        raise ValueError(
+            "Bu etkinlik için bilet satın alma limitinize ulaştınız (en fazla 4 bilet)."
+        )
+
     # Yeni bilet kaydı oluştur (aktif statüde: paid)
     cursor = db.execute(
         """
