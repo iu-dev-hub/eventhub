@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from app.core.db import get_db
 
 # İş kuralı sabitleri
@@ -139,7 +139,7 @@ def reserve_ticket(event_id: int, user_id: int) -> int:
 def cancel_expired_reservations() -> int:
     """15 dakikadan eski, ödenmemiş (reserved) biletleri iptal eder (US #211)."""
     db = get_db()
-    cutoff = (datetime.utcnow() - timedelta(minutes=PAYMENT_TIMEOUT_MINUTES)).strftime(
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=PAYMENT_TIMEOUT_MINUTES)).strftime(
         "%Y-%m-%d %H:%M:%S"
     )
 

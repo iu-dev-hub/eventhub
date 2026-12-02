@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -108,7 +108,9 @@ def test_expired_reservation_is_cancelled(app):
         db = get_db()
         _seed_event(db, 30)
 
-        old_time = (datetime.utcnow() - timedelta(minutes=20)).strftime("%Y-%m-%d %H:%M:%S")
+        old_time = (datetime.now(timezone.utc) - timedelta(minutes=20)).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
         db.execute(
             "INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)",
             (30, 1, "reserved", old_time),
