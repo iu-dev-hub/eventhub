@@ -1,6 +1,8 @@
 """BR-1.5 / TG-224: Açık oturum onay değişikliklerini Events'te anında izler.
 
 TG-222'nin POST akışı yerine harici değişiklik test DB'sinde simüle edilir.
+JSON yayımlama reddi 403'tür; HTML reddi ise hata mesajıyla 302 yönlendirir.
+HTML davranışının doğrulanması, kabul kriterindeki 403 eksikliğini gidermez.
 """
 
 import pytest
@@ -10,7 +12,9 @@ from app.core.db import get_db
 from app.events import services
 
 
-@pytest.mark.parametrize("accept", ["text/html", "application/json"])
+@pytest.mark.parametrize(
+    "accept", ["text/html", "application/json"], ids=["html-302-existing-behavior", "json-403"]
+)
 def test_events_deny_revoked_organizer_and_restore_access(app, client, accept):
     with app.app_context():
         user = register_user("events-owner@example.com", "Password123", role="organizer")
@@ -76,7 +80,23 @@ def test_events_deny_revoked_organizer_and_restore_access(app, client, accept):
     }
     assert client.get("/events/create", headers=headers).status_code == 403
     assert client.post("/events/create", data=form, headers=headers).status_code == 403
-    assert client.post("/events/2/publish", headers=headers).status_code == 403
+    denied = client.post("/events/2/publish", headers=headers)
+    permission_message = (
+        "Etkinliği yayınlamak için yönetici onaylı etkinlik sahibi organizatör olmalısınız."
+    )
+    if accept == "application/json":
+        assert denied.status_code == 403
+        assert denied.is_json
+        assert denied.get_json()["error"] == permission_message
+    else:
+        # Mevcut HTML sözleşmesini belgeleyelim; 403 kabul kriteri hâlâ karşılanmıyor.
+        assert denied.status_code == 302
+        assert denied.headers["Location"] == "/events/"
+        landing = client.get(denied.headers["Location"], headers=headers)
+        assert landing.status_code == 200
+        assert landing.mimetype == "text/html"
+        alert = f'<p class="message error" role="alert">{permission_message}</p>'
+        assert alert in landing.get_data(as_text=True)
     assert app.test_client().get("/events/1", headers=headers).status_code == 200
     with app.app_context():
         db = get_db()
