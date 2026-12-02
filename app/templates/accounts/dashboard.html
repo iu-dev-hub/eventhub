@@ -19,6 +19,11 @@
     <a href="{{ url_for('accounts.settings') }}" class="sidebar-link">
       <span>⚙️</span> Ayarlar
     </a>
+    {% if user.role == 'admin' %}
+    <a href="{{ url_for('accounts.admin_organizers') }}" class="sidebar-link">
+      Organizatör Onayları
+    </a>
+    {% endif %}
     <a href="{{ url_for('accounts.logout') }}" class="sidebar-link text-danger" onclick="return confirmLogout(event)">
       <span>🚪</span> Çıkış Yap
     </a>
