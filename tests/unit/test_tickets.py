@@ -1,6 +1,7 @@
 import pytest
 from app.core.db import get_db
 from app.tickets import services
+from datetime import datetime, timedelta
 
 
 def _seed_event(db, event_id):
@@ -87,3 +88,22 @@ def test_different_users_can_buy_up_to_limit(app):
 
         services.purchase_ticket(event_id=21, user_id=10)
         services.purchase_ticket(event_id=21, user_id=11)  # hata olmamalı
+
+def test_expired_reservation_is_cancelled(app):
+    """US #211: 15 dakikadan eski reserved biletler iptal edilmeli."""
+    with app.app_context():
+        db = get_db()
+        _seed_event(db, 30)
+
+        old_time = (datetime.utcnow() - timedelta(minutes=20)).strftime("%Y-%m-%d %H:%M:%S")
+        db.execute(
+            "INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)",
+            (30, 1, "reserved", old_time)
+        )
+        db.commit()
+
+        cancelled_count = services.cancel_expired_reservations()
+        assert cancelled_count == 1
+
+        row = db.execute("SELECT status FROM tickets WHERE event_id = 30").fetchone()
+        assert row["status"] == "cancelled"

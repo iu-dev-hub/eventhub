@@ -3,8 +3,10 @@ from app.core.db import get_db
 # İş kuralı sabitleri
 ACTIVE_TICKET_STATUSES = ("reserved", "paid")  # Kontenjandan düşülen aktif/beklemedeki durumlar
 CANCELLED_STATUS = "cancelled"
-# US #208 — Kullanıcı başına etkinlik bazlı bilet limiti
+# Kullanıcı başına etkinlik bazlı bilet limiti
 MAX_TICKETS_PER_USER_PER_EVENT = 4
+# US #211 — Ücretli biletler için ödeme süresi (dakika)
+PAYMENT_TIMEOUT_MINUTES = 15
 
 def count_active_tickets(event_id: int) -> int:
     """Etkinlik için kontenjandan düşülen toplam bilet sayısını hesaplar (BR-3.2)."""
@@ -97,5 +99,58 @@ def cancel_ticket(ticket_id: int) -> None:
     db.execute(
         "UPDATE tickets SET status = ? WHERE id = ?",
         (CANCELLED_STATUS, ticket_id)
+    )
+    db.commit()
+
+from datetime import datetime, timedelta
+
+
+def reserve_ticket(event_id: int, user_id: int) -> int:
+    """Ücretli etkinlik için 15 dakikalık geçici rezervasyon oluşturur (US #211)."""
+    db = get_db()
+
+    remaining = get_remaining_capacity(event_id)
+    if remaining <= 0:
+        raise ValueError("Kontenjan dolu. Rezervasyon yapılamadı.")
+
+    user_ticket_count = count_user_tickets_for_event(user_id, event_id)
+    if user_ticket_count >= MAX_TICKETS_PER_USER_PER_EVENT:
+        raise ValueError("Bu etkinlik için bilet limitinize ulaştınız (en fazla 4).")
+
+    cursor = db.execute(
+        """
+        INSERT INTO tickets (event_id, user_id, status, created_at)
+        VALUES (?, ?, 'reserved', datetime('now'))
+        """,
+        (event_id, user_id)
+    )
+    db.commit()
+    return cursor.lastrowid
+
+
+def cancel_expired_reservations() -> int:
+    """15 dakikadan eski, ödenmemiş (reserved) biletleri iptal eder (US #211)."""
+    db = get_db()
+    cutoff = (datetime.utcnow() - timedelta(minutes=PAYMENT_TIMEOUT_MINUTES)).strftime("%Y-%m-%d %H:%M:%S")
+
+    cursor = db.execute(
+        """
+        UPDATE tickets
+        SET status = 'cancelled'
+        WHERE status = 'reserved'
+          AND created_at < ?
+        """,
+        (cutoff,)
+    )
+    db.commit()
+    return cursor.rowcount
+
+
+def confirm_reservation(ticket_id: int) -> None:
+    """Ödeme başarılı olunca reserved bileti paid yapar."""
+    db = get_db()
+    db.execute(
+        "UPDATE tickets SET status = 'paid' WHERE id = ? AND status = 'reserved'",
+        (ticket_id,)
     )
     db.commit()
