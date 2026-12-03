@@ -71,3 +71,21 @@ def cancel_ticket(ticket_id: int):
     else:
         flash("Biletiniz başarıyla iptal edildi.", "success")
     return redirect(url_for("tickets.index"))
+
+@bp.post("/waitlist")
+def join_waitlist():
+    """Bekleme listesine katılma isteğini işler (US #235)."""
+    event_id = request.form.get("event_id", type=int)
+    user_id = request.form.get("user_id", type=int) or session.get("user_id")
+
+    if not event_id or not user_id:
+        flash("Eksik bilgi.", "error")
+        return redirect(url_for("tickets.index"))
+
+    try:
+        services.join_waitlist(user_id, event_id)
+        flash("Bekleme listesine başarıyla eklendiniz.", "success")
+    except ValueError as error:
+        flash(str(error), "error")
+
+    return redirect(url_for("tickets.index"))

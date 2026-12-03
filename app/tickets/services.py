@@ -163,3 +163,36 @@ def confirm_reservation(ticket_id: int) -> None:
         "UPDATE tickets SET status = 'paid' WHERE id = ? AND status = 'reserved'", (ticket_id,)
     )
     db.commit()
+
+def is_user_on_waitlist(user_id: int, event_id: int) -> bool:
+    """Kullanıcının ilgili etkinlikte bekleme listesinde olup olmadığını kontrol eder."""
+    row = get_db().execute(
+        """
+        SELECT 1 FROM waitlist
+        WHERE user_id = ? AND event_id = ?
+        """,
+        (user_id, event_id),
+    ).fetchone()
+    return row is not None
+
+
+def join_waitlist(user_id: int, event_id: int) -> None:
+    """Kullanıcıyı etkinliğin bekleme listesine ekler (US #235).
+
+    Zaten listede ise ValueError fırlatır.
+    """
+    if get_remaining_capacity(event_id) > 0:
+        raise ValueError("Kontenjan dolu değil. Bekleme listesine gerek yok.")
+
+    if is_user_on_waitlist(user_id, event_id):
+        raise ValueError("Zaten bu etkinliğin bekleme listesindesiniz.")
+
+    db = get_db()
+    db.execute(
+        """
+        INSERT INTO waitlist (user_id, event_id, created_at)
+        VALUES (?, ?, datetime('now'))
+        """,
+        (user_id, event_id),
+    )
+    db.commit()
