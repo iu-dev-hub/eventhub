@@ -68,18 +68,16 @@ Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
 
 ## BR-5. Mobil Uygulama (team-mobile)
 
-- **BR-5.1** Mobil istemci (`mobile_client/`) Flask uygulamasının parçası değildir;
-  sunucuyla yalnızca `/api/...` JSON uç noktaları veya geliştirme aşamasında
-  `app/api/*.json` mock verileri üzerinden konuşur ve veritabanına doğrudan erişmez.
-- **BR-5.2** Tüm iş kuralları (`BR-1`–`BR-4`) mobil istemcide de tutarlı uygulanır
-  (etkinlik başına bilet sınırı, 15 dk ödeme rezervasyonu, 16 haneli kart / `0000`
-  test kartı reddi ve ücretsiz etkinliklerde ödeme adımı olmaması).
-- **BR-5.3** Mobil arayüz metinleri Türkçe olur; iş kuralları ve veri dönüşümleri
-  `flet` içe aktarmayan servis modüllerinde test edilebilir biçimde yazılır.
-- **BR-5.4** `flet` bağımlılığı ana `requirements.txt` dosyasına eklenmez; yalnızca
-  `mobile_client/requirements.txt` içinde tutulur.
-- **BR-5.5** Giriş yapmamış kullanıcı korumalı mobil ekranlara erişemez ve giriş
-  ekranına yönlendirilir.
+- **BR-5.1** Mobil uygulama üzerinden etkinlikler listelenebilir, kategoriye ve arama
+  metnine göre filtrelenebilir; katılımcılara yalnızca yayındaki (`published`)
+  etkinlikler gösterilir.
+- **BR-5.2** Mobil uygulamada giriş yapmamış kullanıcılar yalnızca giriş ve kayıt
+  ekranlarına erişebilir; korumalı ekranlara erişim için kimlik doğrulama zorunludur.
+- **BR-5.3** Mobil bilet seçiminde etkinlik için tanımlı bilet türleri (ör. Standart,
+  VIP veya ücretsiz) ve fiyatları gösterilir; seçilen kategori ve adede göre toplam
+  tutar anlık hesaplanır.
+- **BR-5.4** Mobil ödeme onaylandığında bilet kaydı ve benzersiz QR kodu oluşturulur,
+  seçili koltuklar satılmış olarak işaretlenir ve kalan kontenjan güncellenir.
 
 ## Durumlar
 
