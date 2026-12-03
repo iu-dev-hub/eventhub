@@ -65,7 +65,7 @@ def test_admin_approves_pending_organizer_in_browser(page, app, approval_site, t
     page.get_by_role("link", name="Organizatör Onayları").click()
     expect(page).to_have_url(f"{url}{APPROVAL_PAGE}")
     expect(page.get_by_role("heading", name="Organizatör Onayları")).to_be_visible()
-    expect(page.locator(".organizer-approval-card")).to_have_count(1)
+    expect(page.locator("#pending-organizers .organizer-approval-card")).to_have_count(1)
     approve = page.get_by_role("button", name="pending@example.com hesabını onayla")
     expect(approve).to_be_visible()
     page.screenshot(path=tmp_path / "tg186-before-approval.png")

@@ -21,6 +21,7 @@ from app.accounts.services import (
     change_password,
     create_password_reset_token,
     get_user_by_id,
+    list_approved_organizers,
     list_pending_organizers,
     register_user,
     reset_password_with_token,
@@ -266,6 +267,9 @@ def admin_status():
         401 Unauthorized: Not logged in.
         403 Forbidden: Logged in but not an admin.
     """
+    denied = _current_admin_access_error()
+    if denied:
+        return denied
     return jsonify(
         {
             "status": "ok",
@@ -275,7 +279,7 @@ def admin_status():
 
 
 def _current_admin_access_error():
-    """TG-179: Eski oturum rolünün onay ekranına yetki vermesini engeller."""
+    """Eski oturum rolünün yönetici uç noktalarına yetki vermesini engeller."""
     user = get_user_by_id(session["user_id"])
     if user is None:
         session.clear()
@@ -294,6 +298,7 @@ def admin_organizers():
     return render_template(
         "accounts/admin_organizers.html",
         organizers=list_pending_organizers(),
+        approved_organizers=list_approved_organizers(),
         csrf_token=organizer_approval_csrf_token(),
     )
 

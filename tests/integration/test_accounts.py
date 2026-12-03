@@ -1363,19 +1363,49 @@ def organizer_form_token(client):
     return re.search(r'name="csrf_token" value="([^"]+)"', response.get_data(as_text=True))[1]
 
 
-def test_admin_lists_only_pending_organizers(organizer_admin_client):
+def test_admin_lists_pending_and_approved_organizers_separately(organizer_admin_client):
     response = organizer_admin_client.get("/accounts/admin/organizers")
     html = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "pending@example.com" in html
     assert "Deniz Kaya" in html
-    assert "approved@example.com" not in html
+    pending = html.split('id="pending-organizers"', 1)[1].split("</section>", 1)[0]
+    approved = html.split('id="approved-organizers"', 1)[1].split("</section>", 1)[0]
+    assert "pending@example.com" in pending and "approved@example.com" not in pending
+    assert "approved@example.com" in approved and "pending@example.com" not in approved
+    assert "<form" not in approved
     assert "participant@example.com" not in html
     assert "admin@example.com" not in html
     assert 'action="/accounts/admin/organizers/2/approve"' in html
     assert 'method="post"' in html
     home = organizer_admin_client.get("/accounts/", headers={"Accept": "text/html"})
     assert 'href="/accounts/admin/organizers"' in home.get_data(as_text=True)
+
+
+def test_admin_lists_have_separate_empty_states(organizer_admin_client, app):
+    for approval, message in [
+        (0, "Onaylı organizatör bulunmuyor."),
+        (1, "Onay bekleyen organizatör bulunmuyor."),
+    ]:
+        with app.app_context():
+            db = get_db()
+            db.execute("UPDATE users SET organizer_approved=? WHERE role='organizer'", (approval,))
+            db.commit()
+        html = organizer_admin_client.get("/accounts/admin/organizers").get_data(as_text=True)
+        assert message in html
+
+
+def test_approved_organizer_moves_between_admin_lists(organizer_admin_client):
+    token = organizer_form_token(organizer_admin_client)
+    response = organizer_admin_client.post(
+        "/accounts/admin/organizers/2/approve", data={"csrf_token": token}, follow_redirects=True
+    )
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    pending = html.split('id="pending-organizers"', 1)[1].split("</section>", 1)[0]
+    approved = html.split('id="approved-organizers"', 1)[1].split("</section>", 1)[0]
+    assert "pending@example.com" not in pending
+    assert "pending@example.com" in approved
 
 
 @pytest.mark.parametrize("role,user_id,status", [(None, None, 401), ("organizer", 2, 403),
