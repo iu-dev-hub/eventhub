@@ -8,7 +8,8 @@ from app.tickets import bp, services
 
 @bp.route("/")
 def index():
-    return render_template("tickets/index.html")
+    # Şablon kendi default değerlerini kullanır, çökmez
+    return render_template("tickets/index.html", event=None, tickets=[])
 
 
 @bp.route("/my-tickets")
@@ -44,16 +45,19 @@ def my_tickets():
 
 @bp.post("/purchase")
 def purchase():
-    """Bilet satın alma isteğini işler."""
     event_id = request.form.get("event_id", type=int)
     user_id = request.form.get("user_id", type=int)
 
     try:
-        services.purchase_ticket(event_id, user_id)
+        # Önce süresi dolmuş rezervasyonları temizle
+        services.cancel_expired_reservations()
+
+        # Yeni rezervasyon oluştur (15 dk)
+        reservation_id = services.reserve_ticket(event_id, user_id)
+        flash("Rezervasyonunuz oluşturuldu. 15 dakika içinde ödemeyi tamamlayın.", "success")
     except ValueError as error:
         flash(str(error), "error")
-    else:
-        flash("Biletiniz başarıyla alındı , kontenjan güncellendi", "success")
+
     return redirect(url_for("tickets.index"))
 
 
