@@ -176,6 +176,15 @@ def list_pending_organizers():
     return [dict(row) for row in rows]
 
 
+def list_approved_organizers():
+    """BR-1.5 / TG-221: Yalnızca onaylı organizatörlerin liste bilgilerini okur."""
+    rows = get_db().execute(
+        "SELECT id, first_name, last_name, email FROM users "
+        "WHERE role = 'organizer' AND organizer_approved = 1 ORDER BY id"
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def approve_organizer(user_id, admin_id):
     """TG-179: Güncel admin yetkisiyle onaylar; işlemi çağıran tamamlar."""
     if (
