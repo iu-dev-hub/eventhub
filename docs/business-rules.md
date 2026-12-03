@@ -66,6 +66,21 @@ Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
 - **BR-4.7** Organizatörler kendi etkinliklerinin, yöneticiler tüm etkinliklerin
   raporlarını görebilmelidir.
 
+## BR-5. Mobil Uygulama (team-mobile)
+
+- **BR-5.1** Mobil istemci (`mobile_client/`) Flask uygulamasının parçası değildir;
+  sunucuyla yalnızca `/api/...` JSON uç noktaları veya geliştirme aşamasında
+  `app/api/*.json` mock verileri üzerinden konuşur ve veritabanına doğrudan erişmez.
+- **BR-5.2** Tüm iş kuralları (`BR-1`–`BR-4`) mobil istemcide de tutarlı uygulanır
+  (etkinlik başına bilet sınırı, 15 dk ödeme rezervasyonu, 16 haneli kart / `0000`
+  test kartı reddi ve ücretsiz etkinliklerde ödeme adımı olmaması).
+- **BR-5.3** Mobil arayüz metinleri Türkçe olur; iş kuralları ve veri dönüşümleri
+  `flet` içe aktarmayan servis modüllerinde test edilebilir biçimde yazılır.
+- **BR-5.4** `flet` bağımlılığı ana `requirements.txt` dosyasına eklenmez; yalnızca
+  `mobile_client/requirements.txt` içinde tutulur.
+- **BR-5.5** Giriş yapmamış kullanıcı korumalı mobil ekranlara erişemez ve giriş
+  ekranına yönlendirilir.
+
 ## Durumlar
 
 **Etkinlik (`events.status`)**
@@ -99,3 +114,4 @@ salonlar, harita entegrasyonu. Bildirimler yalnızca platform içinde gösterili
 |---|---|---|---|
 | 1.0 | | İlk sürüm | Müşteri açılış toplantısı |
 | 1.1 | 2026-11-06 | BR-1.7, BR-1.8, BR-1.9 eklendi: Detay sayfası, sayfa navigasyonu ve öğrenci doğrulama | team-accounts (Müşteri görüşmesi) |
+| 1.2 | 2026-12-03 | BR-5 Mobil Uygulama (team-mobile) kuralları eklendi | team-mobile / PO onayı (TG-239) |
