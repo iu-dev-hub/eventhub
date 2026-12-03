@@ -213,6 +213,34 @@ def approve_organizer(user_id, admin_id):
     return cursor.rowcount == 1
 
 
+def revoke_organizer(user_id, admin_id):
+    """BR-1.5 / TG-222: Güncel admin yetkisiyle onayı kaldırır; çağıran commit eder."""
+    if (
+        isinstance(admin_id, bool)
+        or not isinstance(admin_id, int)
+        or not 0 < admin_id < 2**63
+    ):
+        raise PermissionError("Bu işlem için yetkiniz bulunmamaktadır.")
+    if isinstance(user_id, bool) or not isinstance(user_id, int) or not 0 < user_id < 2**63:
+        raise LookupError("Organizatör bulunamadı.")
+    db = get_db()
+    cursor = db.execute(
+        "UPDATE users SET organizer_approved = 0 "
+        "WHERE id = ? AND role = 'organizer' AND organizer_approved = 1 "
+        "AND EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'admin')",
+        (user_id, admin_id),
+    )
+    admin = db.execute("SELECT role FROM users WHERE id = ?", (admin_id,)).fetchone()
+    if admin is None or admin["role"] != "admin":
+        raise PermissionError("Bu işlem için yetkiniz bulunmamaktadır.")
+    target = db.execute(
+        "SELECT role FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    if target is None or target["role"] != "organizer":
+        raise LookupError("Organizatör bulunamadı.")
+    return cursor.rowcount == 1
+
+
 def is_email_registered(email: str) -> bool:
     """Checks whether an email address is already registered in the system (BR-1.2).
 

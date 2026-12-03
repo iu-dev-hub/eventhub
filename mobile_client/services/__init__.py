@@ -13,6 +13,13 @@ from mobile_client.services.auth_service import (
     validate_student_number,
     validate_terms,
 )
+from mobile_client.services.checkout_service import (
+    CheckoutResult,
+    CheckoutService,
+    CheckoutSummary,
+    TicketCategoryOption,
+    validate_card_details,
+)
 from mobile_client.services.event_service import (
     ALL_CATEGORIES_LABEL,
     EventService,
@@ -39,11 +46,15 @@ __all__ = [
     "ALL_CATEGORIES_LABEL",
     "AuthResult",
     "AuthService",
+    "CheckoutResult",
+    "CheckoutService",
+    "CheckoutSummary",
     "EventDetail",
     "EventService",
     "LoginAttemptTracker",
     "ParticipationService",
     "ReservationResult",
+    "TicketCategoryOption",
     "calculate_price_summary",
     "dict_to_event",
     "dict_to_seat",
@@ -57,6 +68,7 @@ __all__ = [
     "parse_iso_datetime",
     "search_events",
     "sort_events_by_nearest_date",
+    "validate_card_details",
     "validate_email",
     "validate_name",
     "validate_password",

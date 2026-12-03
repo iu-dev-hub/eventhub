@@ -39,6 +39,12 @@
       <p>{{ organizer.email }}</p>
       <p>Onaylandı</p>
     </div>
+    <form method="post" action="{{ url_for('accounts.revoke_organizer_route', user_id=organizer.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-danger" type="submit" aria-label="{{ organizer.email }} hesabının onayını kaldır">
+        Onayı Kaldır
+      </button>
+    </form>
   </li>
   {% endfor %}
 </ul>
