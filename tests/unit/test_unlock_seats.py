@@ -135,3 +135,14 @@ def test_unlock_releases_expired_lock_then_returns_false(app):
     # Süresi dolmuş koltuk 'available' oldu, 'locked' değil, dolayısıyla released = []
     assert ok is False
     assert released == []
+
+def test_get_seats_status_releases_expired_lock(app):
+    start = datetime(2026, 1, 1, 12, 0, 0)
+
+    with app.app_context():
+        services.lock_seats(["A1"], now=start)
+        expired_time = start + timedelta(minutes=10)
+        seats = services.get_seats_status(["A1"], now=expired_time)
+
+    assert seats[0]["status"] == "available"
+    assert seats[0]["locked_until"] is None
