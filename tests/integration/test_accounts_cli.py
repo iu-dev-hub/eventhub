@@ -1,16 +1,22 @@
-"""BR-1.1 / TG-216: Yönetici oluşturma CLI temel davranış testleri."""
+"""BR-1.1 / TG-216, TG-217: Yönetici CLI davranışı ve girdi doğrulamaları."""
+
+import pytest
 
 from app import create_app
 from app.accounts.services import register_user, verify_password
 from app.core.db import get_db
 
 
-def test_create_admin_uses_scrypt_hides_password_and_preserves_users(app):
+@pytest.mark.parametrize(
+    "password",
+    ["A1234567", "A1234567890123456789", "Terminal123"],
+    ids=["8-characters", "20-characters", "typical-password"],
+)
+def test_create_admin_uses_scrypt_hides_password_and_preserves_users(app, password):
     with app.app_context():
         register_user("existing@example.com", "Existing123")
         before = dict(get_db().execute("SELECT * FROM users").fetchone())
 
-    password = "Terminal123"
     result = app.test_cli_runner().invoke(
         args=["create-admin", "--email", "cli-admin@example.com"],
         input=f"{password}\n{password}\n",
@@ -59,3 +65,74 @@ def test_cli_is_registered_per_app_without_creating_accounts(app):
         assert result.exit_code == 0
         with application.app_context():
             assert get_db().execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(
+    "email,password,message",
+    [
+        ("admin@example.com", "Admin12", "Şifre 8 ile 20 karakter arasında olmalıdır."),
+        ("admin@example.com", "A" + "1" * 20, "Şifre 8 ile 20 karakter arasında olmalıdır."),
+        ("admin@example.com", "12345678", "Şifre en az bir harf ve en az bir rakam içermelidir."),
+        ("admin@example.com", "Password", "Şifre en az bir harf ve en az bir rakam içermelidir."),
+        ("not-email", "Terminal123", "Geçersiz e-posta formatı."),
+        ("missing@domain", "Terminal123", "Geçersiz e-posta formatı."),
+        ("@example.com", "Terminal123", "Geçersiz e-posta formatı."),
+        ("user@domain..com", "Terminal123", "Geçersiz e-posta formatı."),
+    ],
+    ids=[
+        "7-characters",
+        "21-characters",
+        "no-letter",
+        "no-digit",
+        "missing-at",
+        "missing-domain-extension",
+        "missing-local-part",
+        "consecutive-dots",
+    ],
+)
+def test_create_admin_rejects_invalid_input_without_inserting_user(app, email, password, message):
+    result = app.test_cli_runner().invoke(
+        args=["create-admin", "--email", email], input=f"{password}\n{password}\n"
+    )
+    assert result.exit_code == 1
+    assert message in result.output
+    assert "Yönetici hesabı oluşturuldu" not in result.output
+    assert password not in result.output
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("role", ["admin", "participant", "organizer"])
+@pytest.mark.parametrize(
+    "duplicate_email",
+    [
+        "existing@example.com",
+        "EXISTING@EXAMPLE.COM",
+        "  Existing@Example.com  ",
+    ],
+    ids=["exact-match", "case-variant", "case-and-surrounding-spaces"],
+)
+def test_create_admin_rejects_existing_email_without_modifying_account(app, role, duplicate_email):
+    runner = app.test_cli_runner()
+    if role == "admin":
+        initial = runner.invoke(
+            args=["create-admin", "--email", "existing@example.com"],
+            input="Existing123\nExisting123\n",
+        )
+        assert initial.exit_code == 0, initial.output
+    else:
+        with app.app_context():
+            register_user("existing@example.com", "Existing123", role=role)
+    with app.app_context():
+        before = [dict(row) for row in get_db().execute("SELECT * FROM users ORDER BY id")]
+
+    result = runner.invoke(
+        args=["create-admin", "--email", duplicate_email], input="Different123\nDifferent123\n"
+    )
+    assert result.exit_code == 1
+    assert "Bu e-posta adresi zaten kayıtlı." in result.output
+    assert "Yönetici hesabı oluşturuldu" not in result.output
+    assert "Different123" not in result.output
+    with app.app_context():
+        after = [dict(row) for row in get_db().execute("SELECT * FROM users ORDER BY id")]
+        assert after == before
