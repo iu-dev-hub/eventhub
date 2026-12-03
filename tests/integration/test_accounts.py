@@ -1363,13 +1363,19 @@ def organizer_form_token(client):
     return re.search(r'name="csrf_token" value="([^"]+)"', response.get_data(as_text=True))[1]
 
 
-def test_admin_lists_only_pending_organizers(organizer_admin_client):
+def test_admin_lists_pending_and_approved_organizers_separately(organizer_admin_client):
     response = organizer_admin_client.get("/accounts/admin/organizers")
     html = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "pending@example.com" in html
     assert "Deniz Kaya" in html
-    assert "approved@example.com" not in html
+    pending = html.split('id="pending-organizers"', 1)[1].split("</section>", 1)[0]
+    approved = html.split('id="approved-organizers"', 1)[1].split("</section>", 1)[0]
+    assert "pending@example.com" in pending and "approved@example.com" not in pending
+    assert "approved@example.com" in approved and "pending@example.com" not in approved
+    assert 'action="/accounts/admin/organizers/4/revoke"' in approved
+    assert "/revoke" not in pending
+    assert "/approve" not in approved
     assert "participant@example.com" not in html
     assert "admin@example.com" not in html
     assert 'action="/accounts/admin/organizers/2/approve"' in html
@@ -1378,11 +1384,38 @@ def test_admin_lists_only_pending_organizers(organizer_admin_client):
     assert 'href="/accounts/admin/organizers"' in home.get_data(as_text=True)
 
 
+def test_admin_lists_have_separate_empty_states(organizer_admin_client, app):
+    for approval, message in [
+        (0, "Onaylı organizatör bulunmuyor."),
+        (1, "Onay bekleyen organizatör bulunmuyor."),
+    ]:
+        with app.app_context():
+            db = get_db()
+            db.execute("UPDATE users SET organizer_approved=? WHERE role='organizer'", (approval,))
+            db.commit()
+        html = organizer_admin_client.get("/accounts/admin/organizers").get_data(as_text=True)
+        assert message in html
+
+
+def test_approved_organizer_moves_between_admin_lists(organizer_admin_client):
+    token = organizer_form_token(organizer_admin_client)
+    response = organizer_admin_client.post(
+        "/accounts/admin/organizers/2/approve", data={"csrf_token": token}, follow_redirects=True
+    )
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    pending = html.split('id="pending-organizers"', 1)[1].split("</section>", 1)[0]
+    approved = html.split('id="approved-organizers"', 1)[1].split("</section>", 1)[0]
+    assert "pending@example.com" not in pending
+    assert "pending@example.com" in approved
+
+
 @pytest.mark.parametrize("role,user_id,status", [(None, None, 401), ("organizer", 2, 403),
                                                 ("participant", 3, 403)])
 @pytest.mark.parametrize("method,path", [
     ("get", "/accounts/admin/organizers"),
     ("post", "/accounts/admin/organizers/2/approve"),
+    ("post", "/accounts/admin/organizers/4/revoke"),
 ])
 def test_approval_routes_require_admin(client, organizer_approval_data, role, user_id, status,
                                        method, path):
@@ -1416,18 +1449,23 @@ def test_admin_approval_preserves_other_user_and_event_data(organizer_admin_clie
 
 
 @pytest.mark.parametrize("token", [None, "wrong-token", "geçersiz"])
-def test_approval_rejects_bad_csrf(organizer_admin_client, app, token):
+@pytest.mark.parametrize("action,user_id,approval", [("approve", 2, 0), ("revoke", 4, 1)])
+def test_approval_rejects_bad_csrf(organizer_admin_client, app, token, action, user_id, approval):
     organizer_form_token(organizer_admin_client)
     response = organizer_admin_client.post(
-        "/accounts/admin/organizers/2/approve", data={} if token is None else {"csrf_token": token}
+        f"/accounts/admin/organizers/{user_id}/{action}",
+        data={} if token is None else {"csrf_token": token}
     )
     assert response.status_code == 403
     with app.app_context():
-        row = get_db().execute("SELECT organizer_approved FROM users WHERE id=2").fetchone()
-        assert row[0] == 0
+        row = get_db().execute(
+            "SELECT organizer_approved FROM users WHERE id=?", (user_id,)
+        ).fetchone()
+        assert row[0] == approval
 
 
-def test_approval_rejects_token_from_another_session(organizer_admin_client, app):
+@pytest.mark.parametrize("action,user_id", [("approve", 2), ("revoke", 4)])
+def test_approval_rejects_token_from_another_session(organizer_admin_client, app, action, user_id):
     token = organizer_form_token(organizer_admin_client)
     other = app.test_client()
     assert other.post(
@@ -1435,20 +1473,26 @@ def test_approval_rejects_token_from_another_session(organizer_admin_client, app
     ).status_code == 200
     organizer_form_token(other)
     assert other.post(
-        "/accounts/admin/organizers/2/approve", data={"csrf_token": token}
+        f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
     ).status_code == 403
 
 
-def test_approval_get_cannot_change_status(organizer_admin_client, app):
-    response = organizer_admin_client.get("/accounts/admin/organizers/2/approve")
+@pytest.mark.parametrize("action,user_id,approval", [("approve", 2, 0), ("revoke", 4, 1)])
+def test_approval_get_cannot_change_status(organizer_admin_client, app, action, user_id, approval):
+    response = organizer_admin_client.get(f"/accounts/admin/organizers/{user_id}/{action}")
     assert response.status_code == 405
     with app.app_context():
-        row = get_db().execute("SELECT organizer_approved FROM users WHERE id=2").fetchone()
-        assert row[0] == 0
+        row = get_db().execute(
+            "SELECT organizer_approved FROM users WHERE id=?", (user_id,)
+        ).fetchone()
+        assert row[0] == approval
 
 
 @pytest.mark.parametrize("role", ["organizer", "participant", None])
-def test_stale_admin_session_is_denied(organizer_admin_client, app, role):
+@pytest.mark.parametrize("action,user_id,approval", [("approve", 2, 0), ("revoke", 4, 1)])
+def test_stale_admin_session_is_denied(
+    organizer_admin_client, app, role, action, user_id, approval
+):
     token = organizer_form_token(organizer_admin_client)
     with app.app_context():
         db = get_db()
@@ -1459,19 +1503,22 @@ def test_stale_admin_session_is_denied(organizer_admin_client, app, role):
         db.commit()
     expected = 401 if role is None else 403
     assert organizer_admin_client.post(
-        "/accounts/admin/organizers/2/approve", data={"csrf_token": token}
+        f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
     ).status_code == expected
     assert organizer_admin_client.get("/accounts/admin/organizers").status_code == expected
     with app.app_context():
-        row = get_db().execute("SELECT organizer_approved FROM users WHERE id=2").fetchone()
-        assert row[0] == 0
+        row = get_db().execute(
+            "SELECT organizer_approved FROM users WHERE id=?", (user_id,)
+        ).fetchone()
+        assert row[0] == approval
 
 
 @pytest.mark.parametrize("user_id", [1, 3, 999, 2**63])
-def test_approval_rejects_non_organizer_targets(organizer_admin_client, user_id):
+@pytest.mark.parametrize("action", ["approve", "revoke"])
+def test_approval_rejects_non_organizer_targets(organizer_admin_client, user_id, action):
     token = organizer_form_token(organizer_admin_client)
     assert organizer_admin_client.post(
-        f"/accounts/admin/organizers/{user_id}/approve", data={"csrf_token": token}
+        f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
     ).status_code == 404
 
 
@@ -1504,6 +1551,140 @@ def test_failed_approval_rolls_back_changes(organizer_admin_client, app, monkeyp
     with app.app_context():
         row = get_db().execute("SELECT organizer_approved FROM users WHERE id=2").fetchone()
         assert row[0] == 0
+
+
+@pytest.mark.parametrize("error,status", [("permission", 403), ("lookup", 404), ("database", 503)])
+def test_failed_revoke_rolls_back_changes(organizer_admin_client, app, monkeypatch, error, status):
+    import sqlite3
+
+    error_class = {
+        "permission": PermissionError, "lookup": LookupError, "database": sqlite3.OperationalError
+    }[error]
+
+    def fail_after_update(user_id, admin_id):
+        get_db().execute("UPDATE users SET organizer_approved=0 WHERE id=?", (user_id,))
+        raise error_class("Simulated revocation failure")
+
+    token = organizer_form_token(organizer_admin_client)
+    monkeypatch.setattr("app.accounts.routes.revoke_organizer", fail_after_update)
+    response = organizer_admin_client.post(
+        "/accounts/admin/organizers/4/revoke", data={"csrf_token": token}
+    )
+    assert response.status_code == status
+    with app.app_context():
+        row = get_db().execute("SELECT organizer_approved FROM users WHERE id=4").fetchone()
+        assert row[0] == 1
+
+
+def test_revoke_already_pending_organizer_is_safe(organizer_admin_client, app):
+    token = organizer_form_token(organizer_admin_client)
+    with app.app_context():
+        before = [dict(row) for row in get_db().execute("SELECT * FROM users ORDER BY id")]
+    response = organizer_admin_client.post(
+        "/accounts/admin/organizers/2/revoke", data={"csrf_token": token}, follow_redirects=True
+    )
+    assert response.status_code == 200
+    assert len(response.history) == 1 and response.history[0].status_code == 303
+    assert "Organizatör zaten onaysız." in response.get_data(as_text=True)
+    with app.app_context():
+        assert [dict(row) for row in get_db().execute("SELECT * FROM users ORDER BY id")] == before
+
+
+def test_revoke_workflow_updates_open_session_and_preserves_events(organizer_admin_client, app):
+    from app.accounts.services import is_approved_organizer
+
+    with app.app_context():
+        db = get_db()
+        db.executemany(
+            "INSERT INTO events (id, title, category, venue_id, start_time, end_time, "
+            "capacity, status, organizer_id) VALUES (?, ?, 'Konser', 1, ?, ?, 50, ?, 4)",
+            [(2, "Mevcut yayın", "2027-01-02T10:00", "2027-01-02T12:00", "published"),
+             (3, "Bekleyen taslak", "2027-01-03T10:00", "2027-01-03T12:00", "draft")],
+        )
+        db.commit()
+        users_before = [dict(row) for row in db.execute("SELECT * FROM users ORDER BY id")]
+        events_before = [dict(row) for row in db.execute("SELECT * FROM events ORDER BY id")]
+    organizer = app.test_client()
+    assert organizer.post(
+        "/accounts/login", json={"email": "approved@example.com", "password": "Password123"}
+    ).status_code == 200
+    for page in ("profile", "dashboard"):
+        assert "<strong>Onaylandı</strong>" in organizer.get(
+            f"/accounts/{page}"
+        ).get_data(as_text=True)
+
+    token = organizer_form_token(organizer_admin_client)
+    for _ in range(2):
+        response = organizer_admin_client.post(
+            "/accounts/admin/organizers/4/revoke", data={"csrf_token": token}
+        )
+        assert response.status_code == 303
+        assert response.headers["Location"] == "/accounts/admin/organizers"
+    html = organizer_admin_client.get("/accounts/admin/organizers").get_data(as_text=True)
+    pending = html.split('id="pending-organizers"', 1)[1].split("</section>", 1)[0]
+    approved = html.split('id="approved-organizers"', 1)[1].split("</section>", 1)[0]
+    assert "approved@example.com" in pending and "approved@example.com" not in approved
+    assert 'action="/accounts/admin/organizers/4/approve"' in pending
+    assert "/revoke" not in pending
+    with app.app_context():
+        db = get_db()
+        users_before[3]["organizer_approved"] = 0
+        assert [dict(row) for row in db.execute("SELECT * FROM users ORDER BY id")] == users_before
+        events_after = [dict(row) for row in db.execute("SELECT * FROM events ORDER BY id")]
+        assert events_after == events_before
+        assert is_approved_organizer(4, db) is False
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    for page in ("profile", "dashboard"):
+        response = organizer.get(f"/accounts/{page}")
+        assert response.status_code == 200
+        assert "<strong>Onay Bekliyor</strong>" in response.get_data(as_text=True)
+
+    form = {
+        "title": "Yeni taslak", "category": "Konser", "venue_id": "1",
+        "start_time": "2027-01-04T10:00", "end_time": "2027-01-04T12:00",
+        "capacity": "50", "price": "0",
+    }
+    assert organizer.get("/events/create").status_code == 403
+    assert organizer.post("/events/create", data=form).status_code == 403
+    permission_message = (
+        "Etkinliği yayınlamak için yönetici onaylı etkinlik sahibi organizatör olmalısınız."
+    )
+    denied = organizer.post("/events/3/publish", headers={"Accept": "application/json"})
+    assert denied.status_code == 403
+    assert denied.get_json()["error"] == permission_message
+    denied = organizer.post("/events/3/publish", headers={"Accept": "text/html"})
+    assert denied.status_code == 302
+    assert denied.headers["Location"] == "/events/"
+    landing = organizer.get(denied.headers["Location"])
+    assert landing.status_code == 200
+    assert f'role="alert">{permission_message}</p>' in landing.get_data(as_text=True)
+    assert app.test_client().get("/events/2").status_code == 200
+    with app.app_context():
+        assert [dict(row) for row in get_db().execute(
+            "SELECT * FROM events ORDER BY id"
+        )] == events_before
+
+    restored = organizer_admin_client.post(
+        "/accounts/admin/organizers/4/approve", data={"csrf_token": token}
+    )
+    assert restored.status_code == 303
+    for page in ("profile", "dashboard"):
+        assert "<strong>Onaylandı</strong>" in organizer.get(
+            f"/accounts/{page}"
+        ).get_data(as_text=True)
+    assert organizer.get("/events/create").status_code == 200
+    assert organizer.post("/events/create", data=form).status_code == 302
+    assert organizer.post(
+        "/events/3/publish", headers={"Accept": "application/json"}
+    ).status_code == 200
+    with app.app_context():
+        db = get_db()
+        assert is_approved_organizer(4, db) is True
+        users_before[3]["organizer_approved"] = 1
+        assert [dict(row) for row in db.execute("SELECT * FROM users ORDER BY id")] == users_before
+        assert dict(db.execute("SELECT * FROM events WHERE id=2").fetchone()) == events_before[1]
+        assert db.execute("SELECT status FROM events WHERE id=3").fetchone()[0] == "published"
+        assert db.execute("SELECT COUNT(*) FROM events").fetchone()[0] == len(events_before) + 1
 
 
 @pytest.mark.parametrize("page", ["profile", "dashboard"])

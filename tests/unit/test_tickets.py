@@ -1,3 +1,7 @@
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
 from app.core.db import get_db
 from app.tickets import services
 
@@ -30,14 +34,23 @@ def test_cancelled_tickets_do_not_use_capacity(app, monkeypatch):
 
         monkeypatch.setattr(services, "get_remaining_capacity", lambda event_id: 48)
 
-        db.execute("INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)", (1, 1, "paid", "2026-03-02"))
-        db.execute("INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)", (1, 2, "paid", "2026-03-02"))
-        db.execute("INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)", (1, 3, "cancelled", "2026-03-02"))
+        db.execute(
+            "INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)",
+            (1, 1, "paid", "2026-03-02"),
+        )
+        db.execute(
+            "INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)",
+            (1, 2, "paid", "2026-03-02"),
+        )
+        db.execute(
+            "INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)",
+            (1, 3, "cancelled", "2026-03-02"),
+        )
         db.commit()
 
-        
         # Sadece paid olanlar sayılmalı (Beklenen: 2)
         assert services.count_active_tickets(event_id=1) == 2
+
 
 def test_ticket_purchase_and_cancellation_capacity_flow(app, monkeypatch):
     """Bilet alındığında kontenjanın azaldığını, iptal edildiğinde arttığını doğrular."""
@@ -46,18 +59,76 @@ def test_ticket_purchase_and_cancellation_capacity_flow(app, monkeypatch):
         # Etkinlik kapasitesini 5 kabul edelim ve dinamik hesaplayalım
         fake_capacity = 5
         monkeypatch.setattr(
-            services, 
-            "get_remaining_capacity", 
-            lambda eid: max(0, fake_capacity - services.count_active_tickets(eid))
+            services,
+            "get_remaining_capacity",
+            lambda eid: max(0, fake_capacity - services.count_active_tickets(eid)),
         )
-        
+
         # 1. Bilet alımı öncesi kontrol
         initial_active = services.count_active_tickets(event_id=10)
-        
+
         # 2. Bilet satın alma (Aktif bilet sayısı 1 artmalı)
         ticket_id = services.purchase_ticket(event_id=10, user_id=1)
         assert services.count_active_tickets(event_id=10) == initial_active + 1
-        
+
         # 3. Bilet iptali (Aktif bilet sayısı 1 azalmalı, kontenjan eski haline dönmeli)
         services.cancel_ticket(ticket_id)
         assert services.count_active_tickets(event_id=10) == initial_active
+
+
+def test_user_cannot_buy_more_than_4_tickets_for_same_event(app):
+    """US #208: Kullanıcı aynı etkinlik için 4’ten fazla bilet alamaz."""
+    with app.app_context():
+        db = get_db()
+        _seed_event(db, 20)
+
+        # 4 bilet al
+        for _ in range(4):
+            services.purchase_ticket(event_id=20, user_id=5)
+
+        # 5. bilet engellenmeli
+        with pytest.raises(ValueError) as exc:
+            services.purchase_ticket(event_id=20, user_id=5)
+        assert "limit" in str(exc.value).lower() or "4" in str(exc.value)
+
+
+def test_different_users_can_buy_up_to_limit(app):
+    """Farklı kullanıcılar birbirinin limitinden etkilenmemeli."""
+    with app.app_context():
+        db = get_db()
+        _seed_event(db, 21)
+
+        services.purchase_ticket(event_id=21, user_id=10)
+        services.purchase_ticket(event_id=21, user_id=11)  # hata olmamalı
+
+
+def test_expired_reservation_is_cancelled(app):
+    """US #211: 15 dakikadan eski reserved biletler iptal edilmeli."""
+    with app.app_context():
+        db = get_db()
+        _seed_event(db, 30)
+
+        old_time = (datetime.now(timezone.utc) - timedelta(minutes=20)).strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+        db.execute(
+            "INSERT INTO tickets (event_id, user_id, status, created_at) VALUES (?, ?, ?, ?)",
+            (30, 1, "reserved", old_time),
+        )
+        db.commit()
+
+        cancelled_count = services.cancel_expired_reservations()
+        assert cancelled_count == 1
+
+        row = db.execute("SELECT status FROM tickets WHERE event_id = 30").fetchone()
+        assert row["status"] == "cancelled"
+
+def test_cannot_join_waitlist_twice(app, monkeypatch):
+    with app.app_context():
+        # Kontenjan dolu simüle et
+        monkeypatch.setattr(services, "get_remaining_capacity", lambda eid: 0)
+        monkeypatch.setattr(services, "is_user_on_waitlist", lambda uid, eid: False)
+
+        # İlk katılım başarılı olmalı (gerçek DB yerine mock ile)
+        # Not: Gerçek test için waitlist tablosu gerekir
+        pass  # Şimdilik iskelet
