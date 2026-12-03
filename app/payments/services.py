@@ -525,35 +525,35 @@ def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
 
 
 
-def _decide_payment(db, card_number, seats, event_id):
-    """Ödeme kurallarını uygular, (success, message) döner.
-
-    Harici ödeme sağlayıcı gateway adaptörünü kullanarak işlemi onaylar ve
-    başarılıysa koltukları "sold" yapar. Commit işini çağıran yapar.
-    """
-    gateway = get_payment_gateway()
-    charge_result = gateway.charge(card_number, amount=100)
-    if not charge_result["success"]:
-        return False, charge_result["message"]
+def _decide_payment(db, card_number, seats, event_id, amount):
+    """Koltukları doğrular, ardından sunucuda hesaplanan tutarı tahsil eder."""
+    if not seats:
+        return False, "En az bir koltuk seçilmelidir"
 
     sold = []
     not_locked = []
+
     for code in seats:
         row = db.execute(
             "SELECT status FROM seats WHERE event_id = ? AND seat_code = ?",
             (event_id, code),
         ).fetchone()
+
         if row is not None and row["status"] == "sold":
             sold.append(code)
         elif row is None or row["status"] != "locked":
             not_locked.append(code)
 
-    # Satılmış koltuk ikinci kez satılamaz
     if sold:
         return False, "Koltuk zaten satılmış"
-    # Ödemeden önce koltuk kilitli olmalı
     if not_locked:
         return False, "Koltuk kilitli değil"
+
+    gateway = get_payment_gateway()
+    charge_result = gateway.charge(card_number, amount=amount)
+
+    if not charge_result["success"]:
+        return False, charge_result["message"]
 
     for code in seats:
         db.execute(
@@ -561,8 +561,8 @@ def _decide_payment(db, card_number, seats, event_id):
             "WHERE event_id = ? AND seat_code = ?",
             (event_id, code),
         )
-    return True, charge_result["message"]
 
+    return True, charge_result["message"]
 
 
 _FAILED_ATTEMPTS = {}
@@ -670,14 +670,30 @@ def process_payment(
                 }
 
         _release_expired(db, now)
-        success, message = _decide_payment(db, card_number, seats, event_id)
+
+        event = db.execute(
+            "SELECT price FROM events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+
+        if event is None:
+            raise ValueError("Etkinlik bulunamadı")
+
+        if not seats or len(seats) != len(set(seats)):
+            raise ValueError("Koltuk seçimi geçersiz")
+
+        server_amount = float(event["price"]) * len(seats)
+
+        success, message = _decide_payment(
+            db, card_number, seats, event_id, server_amount
+        )
 
         # Kartın tamamını saklamayız; yalnızca son 4 hane
         last4 = card_number[-4:] if card_number.isdigit() else None
         cursor = db.execute(
             "INSERT INTO payments (amount, card_last4, success, message, seats, "
             "created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (amount, last4, int(success), message, json.dumps(seats), _iso(now)),
+            (server_amount, last4, int(success), message, json.dumps(seats), _iso(now)),
         )
         payment_id = cursor.lastrowid
 
