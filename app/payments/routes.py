@@ -1,10 +1,11 @@
 """Koltuk kilitleme ve ödeme uç noktaları."""
-from flask import jsonify, render_template, request
+from flask import g, jsonify, render_template, request
 
 import sqlite3
 
 from flask import current_app, jsonify, render_template, request, session
 
+from app.accounts.security import login_required
 from app.payments import bp, services
 
 
@@ -19,6 +20,7 @@ def _get_seats(data):
 
 
 @bp.post("/api/seats/lock")
+@login_required
 def lock_seats():
     # silent=True: bozuk JSON gelirse hata fırlatmak yerine None döner
     data = request.get_json(silent=True) or {}
@@ -26,7 +28,7 @@ def lock_seats():
     if seats is None:
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
-    ok, taken, expires = services.lock_seats(seats)
+    ok, taken, expires = services.lock_seats(seats, user_id=g.user_id)
     if not ok:
         # Koltuk zaten kilitli veya dolu: 409 Conflict
         return jsonify(
