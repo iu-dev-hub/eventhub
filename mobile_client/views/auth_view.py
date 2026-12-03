@@ -199,7 +199,11 @@ def build_login_view(
                     controls=[go_register_button],
                 ),
                 ft.Text(
-                    "Demo: users.json içindeki e-posta ile giriş yapabilirsiniz "
+                    "Demo: users.json içindeki e-posta ile giriş yapabilirsiniz\n"
+                    "Organizatör: ahmet@igdir.edu.tr\n"
+                    "Katılımcı: ayse@igdir.edu.tr\n"
+                    "Katılımcı: mehmet@igdir.edu.tr\n"
+                    "Katılımcı: fatma@igdir.edu.tr\n"
                     "(şifre '1234' hatalı kabul edilir).",
                     size=11,
                     color=DEFAULT_THEME.colors.text_secondary,
@@ -247,7 +251,7 @@ def build_register_view(
     )
     email_field = _styled_text_field(
         label="E-posta Adresi",
-        hint_text="ornek@itu.edu.tr",
+        hint_text="ornek@igdir.edu.tr",
         prefix_icon=ft.Icons.EMAIL_OUTLINED,
         keyboard_type=ft.KeyboardType.EMAIL,
     )
