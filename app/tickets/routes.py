@@ -53,7 +53,7 @@ def purchase():
         services.cancel_expired_reservations()
 
         # Yeni rezervasyon oluştur (15 dk)
-        reservation_id = services.reserve_ticket(event_id, user_id)
+        services.reserve_ticket(event_id, user_id)
         flash("Rezervasyonunuz oluşturuldu. 15 dakika içinde ödemeyi tamamlayın.", "success")
     except ValueError as error:
         flash(str(error), "error")
@@ -70,4 +70,35 @@ def cancel_ticket(ticket_id: int):
         flash(str(error), "error")
     else:
         flash("Biletiniz başarıyla iptal edildi.", "success")
+    return redirect(url_for("tickets.index"))
+
+@bp.post("/waitlist")
+def join_waitlist():
+    """Bekleme listesine katılma isteğini işler (US #235)."""
+    # Hem form hem JSON destekle
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        event_id = data.get("event_id")
+        user_id = data.get("user_id") or 1
+    else:
+        event_id = request.form.get("event_id", type=int)
+        user_id = request.form.get("user_id", type=int) or session.get("user_id")
+
+    if not event_id or not user_id:
+        if request.is_json:
+            return {"error": "Eksik bilgi."}, 400
+        flash("Eksik bilgi.", "error")
+        return redirect(url_for("tickets.index"))
+
+    try:
+        services.join_waitlist(int(user_id), int(event_id))
+        message = "Bekleme listesine başarıyla eklendiniz."
+        if request.is_json:
+            return {"message": message}, 201
+        flash(message, "success")
+    except ValueError as error:
+        if request.is_json:
+            return {"error": str(error)}, 409
+        flash(str(error), "error")
+
     return redirect(url_for("tickets.index"))
