@@ -74,8 +74,8 @@ pytest --cov --cov-report=html           # kapsama raporu (htmlcov/index.html)
 ruff check .                             # statik analiz
 ```
 
-PR açmadan önce bu komutları kendi bilgisayarınızda çalıştırın. CI'da şu an hangi
-kontrollerin zorunlu olduğu aşağıdaki "CI kalite kapıları" tablosundadır.
+PR açmadan önce bu komutları kendi bilgisayarınızda çalıştırın; CI aynılarını çalıştırır
+(bkz. "CI kalite kapıları").
 
 ## Proje yapısı
 
@@ -107,12 +107,15 @@ Her modül klasöründe aynı düzen kullanılır: `routes.py` (sayfalar ve uç 
 CI her PR'da ve `main`'e her birleştirmede çalışır; kırmızıysa PR birleştirilemez.
 Kapılar, teoride ilgili konu işlendikçe eklenir.
 
-| Kalite kapısı | Teori bağlantısı | Planlanan | Durum |
+| Kalite kapısı | Teori bağlantısı | Planlanan | CI işi |
 |---|---|---|---|
-| Birim ve entegrasyon testleri (`pytest`) | Testin temelleri | Hafta 1 | **CI'da zorunlu** |
-| Statik analiz (`ruff`) | Statik test | Hafta 5 | Henüz CI'da değil; yerelde çalıştırın |
-| Uçtan uca testler (Playwright) | Kara kutu teknikleri | Hafta 7 | Henüz CI'da değil; yerelde çalıştırın |
-| Kod kapsama eşiği (`pytest-cov`) | Beyaz kutu testi | Hafta 9 | Henüz CI'da değil; yerelde çalıştırın |
+| Birim ve entegrasyon testleri (`pytest`) | Testin temelleri | Hafta 1 | Unit and integration tests |
+| Statik analiz (`ruff`) | Statik test | Hafta 5 | Static analysis (ruff) |
+| Uçtan uca testler (Playwright) | Kara kutu teknikleri | Hafta 7 | End-to-end tests (Playwright) |
+| Kod kapsama eşiği %70 (`pytest-cov`) | Beyaz kutu testi | Hafta 9 | Unit and integration tests |
+
+Kapsama eşiği `pyproject.toml` dosyasındadır (`fail_under = 70`); yerelde
+`pytest tests/unit tests/integration --cov` ile aynı kontrolü yapabilirsiniz.
 
 Bir kapı CI'a eklendiğinde bu tablo güncellenir ve Discussions'ta duyurulur.
 
