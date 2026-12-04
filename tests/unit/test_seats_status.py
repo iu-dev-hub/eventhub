@@ -3,6 +3,7 @@
 Test tasarımı: Her test tek bir davranışı doğrular.
 Teknik: Durum geçişleri ve sorgulama (available, locked, sold, expired).
 """
+
 from datetime import datetime, timedelta
 
 import pytest
@@ -72,8 +73,8 @@ def test_get_seats_status_releases_expired_locks_before_query(app):
 def test_get_seats_status_shows_sold_status_after_payment(app):
     """Ödeme tamamlandıktan sonra koltuğun durumu 'sold' olarak döner."""
     with app.app_context():
-        services.lock_seats(["A1"])
-        services.process_payment("4242424242424242", 100, ["A1"])
+        services.lock_seats(["A1"], user_id=7)
+        services.process_payment("4242424242424242", 100, ["A1"], user_id=7)
         status = services.get_seats_status(["A1"])
     assert len(status) == 1
     assert status[0]["seat_code"] == "A1"

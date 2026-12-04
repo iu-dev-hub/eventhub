@@ -1,10 +1,11 @@
 """Entegrasyon testleri: Ödeme sağlayıcı adaptörünün API ile entegrasyonu (TG-149)."""
+
 import pytest
 
 from app import create_app
 from app.core.db import init_db
 from app.payments import services
-from tests.payment_test_utils import seed_payment_data
+from tests.payment_test_utils import login_test_client, seed_payment_data
 
 VALID_CARD = "4242424242424242"
 FAIL_CARD = "1111111111110000"
@@ -18,7 +19,7 @@ def client(tmp_path, monkeypatch):
     with app.app_context():
         init_db()
         seed_payment_data()
-    return app.test_client()
+    return login_test_client(app.test_client())
 
 
 def test_api_payment_integration_with_gateway_success(client):

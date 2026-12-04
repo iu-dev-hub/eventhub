@@ -15,6 +15,12 @@ def setup_db(tmp_path, monkeypatch):
     with app.app_context():
         init_db()
         seed_payment_data()
+        db = get_db()
+        db.execute(
+            "INSERT OR IGNORE INTO users (id, email, password_hash, role) "
+            "VALUES (42, 'user42@example.com', 'test-hash', 'participant')"
+        )
+        db.commit()
     return app
 
 
@@ -22,7 +28,7 @@ def test_process_payment_success_creates_reservation_and_ticket_and_seats(tmp_pa
     app = setup_db(tmp_path, monkeypatch)
     with app.app_context():
         # Koltukları önce kilitle
-        ok, _, _ = services.lock_seats(["A1", "A2"], event_id=1)
+        ok, _, _ = services.lock_seats(["A1", "A2"], event_id=1, user_id=42)
         assert ok is True
 
         res = services.process_payment(
@@ -59,8 +65,8 @@ def test_process_payment_success_creates_reservation_and_ticket_and_seats(tmp_pa
 def test_process_payment_failure_does_not_create_reservation_or_seats(tmp_path, monkeypatch):
     app = setup_db(tmp_path, monkeypatch)
     with app.app_context():
-        services.lock_seats(["B1"], event_id=1)
-        res = services.process_payment(FAIL_CARD, 100, ["B1"], event_id=1)
+        services.lock_seats(["B1"], event_id=1, user_id=7)
+        res = services.process_payment(FAIL_CARD, 100, ["B1"], event_id=1, user_id=7)
         assert res["success"] is False
 
         db = get_db()
@@ -73,15 +79,15 @@ def test_process_payment_failure_does_not_create_reservation_or_seats(tmp_path, 
 def test_process_payment_idempotency_prevents_duplicate_reservations(tmp_path, monkeypatch):
     app = setup_db(tmp_path, monkeypatch)
     with app.app_context():
-        services.lock_seats(["C1"], event_id=1)
+        services.lock_seats(["C1"], event_id=1, user_id=7)
         res1 = services.process_payment(
-            VALID_CARD, 100, ["C1"], event_id=1, idempotency_key="key-xyz"
+            VALID_CARD, 100, ["C1"], event_id=1, user_id=7, idempotency_key="key-xyz"
         )
         assert res1["success"] is True
 
         # İkinci çağrıda aynı idempotency_key ile tekrar gönderildiğinde mükerrer oluşturulmaz
         res2 = services.process_payment(
-            VALID_CARD, 100, ["C1"], event_id=1, idempotency_key="key-xyz"
+            VALID_CARD, 100, ["C1"], event_id=1, user_id=7, idempotency_key="key-xyz"
         )
         assert res2["success"] is True
         assert res2["idempotent"] is True
@@ -96,13 +102,13 @@ def test_process_payment_idempotency_prevents_duplicate_reservations(tmp_path, m
 def test_process_payment_transaction_atomicity_on_duplicate_seat(tmp_path, monkeypatch):
     app = setup_db(tmp_path, monkeypatch)
     with app.app_context():
-        services.lock_seats(["D1"], event_id=1)
-        res1 = services.process_payment(VALID_CARD, 100, ["D1"], event_id=1)
+        services.lock_seats(["D1"], event_id=1, user_id=7)
+        res1 = services.process_payment(VALID_CARD, 100, ["D1"], event_id=1, user_id=7)
         assert res1["success"] is True
 
         # D1 zaten satılmış ve rezerve edilmiş durumda. Tekrar ödeme yapılmaya çalışıldığında
         # işlem başarısız olmalı ve yeni rezervasyon eklenmemelidir.
-        res2 = services.process_payment(VALID_CARD, 100, ["D1"], event_id=1)
+        res2 = services.process_payment(VALID_CARD, 100, ["D1"], event_id=1, user_id=7)
         assert res2["success"] is False
         assert "zaten satılmış" in res2["message"]
 

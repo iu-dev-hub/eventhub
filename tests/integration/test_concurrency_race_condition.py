@@ -65,7 +65,7 @@ def test_concurrent_threads_locking_same_seat_exact_one_winner(test_app):
 def test_concurrent_threads_paying_for_locked_seat_exact_one_succeeds(test_app):
     """Kilitli bir koltuk için eş zamanlı ödeme yapıldığında yalnızca 1 ödeme ve bilet oluşur."""
     with test_app.app_context():
-        services.lock_seats(["Z2"], event_id=1)
+        services.lock_seats(["Z2"], event_id=1, user_id=7)
 
     num_threads = 5
     barrier = threading.Barrier(num_threads)
@@ -79,7 +79,7 @@ def test_concurrent_threads_paying_for_locked_seat_exact_one_succeeds(test_app):
                 100,
                 ["Z2"],
                 event_id=1,
-                user_id=thread_id,
+                user_id=7,
             )
             pay_results.append(res)
 

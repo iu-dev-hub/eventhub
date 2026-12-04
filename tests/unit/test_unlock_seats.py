@@ -3,6 +3,7 @@
 Test tasarımı: Her test tek bir davranışı doğrular.
 Teknik: Durum geçişleri (locked → available, sold → değişmez, available → değişmez).
 """
+
 from datetime import datetime, timedelta
 
 import pytest
@@ -44,6 +45,7 @@ def _pay(app, seats, card="4242424242424242"):
 
 # --- unlock_seats: temel davranış ---
 
+
 def test_unlock_releases_locked_seat(app):
     """Kilitli koltuk başarıyla serbest bırakılır."""
     with app.app_context():
@@ -73,8 +75,8 @@ def test_unlock_returns_false_for_available_seat(app):
 def test_unlock_returns_false_for_sold_seat(app):
     """Satılmış koltuk serbest bırakılamaz."""
     with app.app_context():
-        services.lock_seats(["A1"])
-        services.process_payment("4242424242424242", 100, ["A1"])
+        services.lock_seats(["A1"], user_id=7)
+        services.process_payment("4242424242424242", 100, ["A1"], user_id=7)
         ok, released = services.unlock_seats(["A1"])
     assert ok is False
     assert released == []
@@ -83,8 +85,8 @@ def test_unlock_returns_false_for_sold_seat(app):
 def test_unlock_does_not_change_sold_seat_status(app):
     """Satılmış koltuk unlock sonrası hâlâ 'sold' olmalı."""
     with app.app_context():
-        services.lock_seats(["A1"])
-        services.process_payment("4242424242424242", 100, ["A1"])
+        services.lock_seats(["A1"], user_id=7)
+        services.process_payment("4242424242424242", 100, ["A1"], user_id=7)
         services.unlock_seats(["A1"])
         # Koltuk hâlâ satılmış olmalı: tekrar kilitlenemez
         ok, _, _ = services.lock_seats(["A1"])
@@ -92,6 +94,7 @@ def test_unlock_does_not_change_sold_seat_status(app):
 
 
 # --- unlock_seats: karışık listeler ---
+
 
 def test_unlock_releases_only_locked_seats_in_mixed_list(app):
     """Listede kilitli ve kilitsiz koltuklar varsa yalnızca kilitliler serbest bırakılır."""
@@ -123,6 +126,7 @@ def test_unlock_returns_false_for_empty_list(app):
 
 # --- unlock_seats: süresi dolmuş kilitle etkileşim ---
 
+
 def test_unlock_releases_expired_lock_then_returns_false(app):
     """Süresi dolmuş kilit, unlock çağrısında 'available'a geçer
     ve unlock False döner (zaten serbest bırakıldı)."""
@@ -136,6 +140,7 @@ def test_unlock_releases_expired_lock_then_returns_false(app):
     assert ok is False
     assert released == []
 
+
 def test_get_seats_status_releases_expired_lock(app):
     start = datetime(2026, 1, 1, 12, 0, 0)
 
@@ -146,3 +151,29 @@ def test_get_seats_status_releases_expired_lock(app):
 
     assert seats[0]["status"] == "available"
     assert seats[0]["locked_until"] is None
+
+
+def test_unlock_fails_when_seat_locked_by_another_user(app):
+    """Başka kullanıcının kilitlediği koltuk serbest bırakılamaz."""
+    with app.app_context():
+        services.lock_seats(["A1"], user_id=7)
+        ok, released, reason = services.unlock_seats_with_status(["A1"], user_id=8)
+        status = services.get_seats_status(["A1"])
+
+    assert ok is False
+    assert released == []
+    assert reason == "forbidden"
+    assert status[0]["status"] == "locked"
+
+
+def test_unlock_succeeds_for_lock_owner(app):
+    """Kilit sahibi olan kullanıcı kendi koltuğunun kilidini açabilir."""
+    with app.app_context():
+        services.lock_seats(["A1"], user_id=7)
+        ok, released, reason = services.unlock_seats_with_status(["A1"], user_id=7)
+        status = services.get_seats_status(["A1"])
+
+    assert ok is True
+    assert released == ["A1"]
+    assert reason is None
+    assert status[0]["status"] == "available"

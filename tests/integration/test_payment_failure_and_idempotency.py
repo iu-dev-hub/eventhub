@@ -1,4 +1,5 @@
 """Entegrasyon testleri: Ödeme hataları, zaman aşımı ve idempotency senaryoları (TG-139)."""
+
 from datetime import datetime, timedelta
 
 import pytest
@@ -6,7 +7,7 @@ import pytest
 from app import create_app
 from app.core.db import get_db, init_db
 from app.payments import services
-from tests.payment_test_utils import seed_payment_data
+from tests.payment_test_utils import login_test_client, seed_payment_data
 
 VALID_CARD = "4242424242424242"
 NO_BALANCE_CARD = "1111111111110000"
@@ -20,7 +21,7 @@ def client(tmp_path, monkeypatch):
     with app.app_context():
         init_db()
         seed_payment_data()
-    return app.test_client()
+    return login_test_client(app.test_client())
 
 
 def test_payment_failure_does_not_create_reservation_and_preserves_lock(client):
@@ -39,15 +40,11 @@ def test_payment_failure_does_not_create_reservation_and_preserves_lock(client):
     with client.application.app_context():
         db = get_db()
         # Rezervasyon oluşmamalı
-        res_count = db.execute(
-            "SELECT COUNT(*) AS c FROM reservations"
-        ).fetchone()["c"]
+        res_count = db.execute("SELECT COUNT(*) AS c FROM reservations").fetchone()["c"]
         assert res_count == 0
 
         # Koltuk hâlâ kilitli kalmalı (kullanıcı geçerli kartla tekrar deneyebilsin)
-        seat = db.execute(
-            "SELECT status FROM seats WHERE seat_code = 'H1'"
-        ).fetchone()
+        seat = db.execute("SELECT status FROM seats WHERE seat_code = 'H1'").fetchone()
         assert seat["status"] == "locked"
 
 
@@ -56,7 +53,7 @@ def test_payment_timeout_lock_released_and_payment_rejected(client):
     start = datetime(2026, 6, 1, 14, 0, 0)
     with client.application.app_context():
         # Koltuk saat 14:00'te kilitlendi
-        services.lock_seats(["J1"], event_id=1, now=start)
+        services.lock_seats(["J1"], event_id=1, now=start, user_id=7)
 
         # Saat 14:11'de (11 dk sonra) ödeme yapılmak istendiğinde kilit süresi dolmuştur
         result = services.process_payment(
@@ -64,6 +61,7 @@ def test_payment_timeout_lock_released_and_payment_rejected(client):
             100,
             ["J1"],
             event_id=1,
+            user_id=7,
             now=start + timedelta(minutes=11),
         )
         assert result["success"] is False
@@ -75,9 +73,7 @@ def test_payment_timeout_lock_released_and_payment_rejected(client):
         assert count == 0
 
         # Koltuk serbest kalmalı
-        seat = db.execute(
-            "SELECT status FROM seats WHERE seat_code = 'J1'"
-        ).fetchone()
+        seat = db.execute("SELECT status FROM seats WHERE seat_code = 'J1'").fetchone()
         assert seat["status"] == "available"
 
 
@@ -144,9 +140,7 @@ def test_data_integrity_between_payments_and_reservations(client):
     with client.application.app_context():
         db = get_db()
         # Toplam 2 ödeme denemesi kaydedilmiş olmalı (1 başarısız, 1 başarılı)
-        all_payments = db.execute(
-            "SELECT id, success FROM payments ORDER BY id"
-        ).fetchall()
+        all_payments = db.execute("SELECT id, success FROM payments ORDER BY id").fetchall()
         assert len(all_payments) == 2
         assert all_payments[0]["success"] == 0
         assert all_payments[1]["success"] == 1
