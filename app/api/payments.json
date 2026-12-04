@@ -5,8 +5,8 @@
     "card_last4": null,
     "success": 1,
     "message": "Ücretsiz etkinlik",
-    "seats": "[]",
-    "created_at": "2024-05-10T10:00:00Z"
+    "seats": "[\"A2\"]",
+    "created_at": "2026-12-04T10:15:00Z"
   },
   {
     "id": 2,
@@ -15,7 +15,7 @@
     "success": 1,
     "message": "Ödeme başarılı",
     "seats": "[\"B3\"]",
-    "created_at": "2024-05-18T09:15:00Z"
+    "created_at": "2026-12-06T14:20:00Z"
   },
   {
     "id": 3,
@@ -24,7 +24,7 @@
     "success": 1,
     "message": "Ödeme başarılı",
     "seats": "[\"C5\"]",
-    "created_at": "2024-05-20T16:45:00Z"
+    "created_at": "2026-12-08T16:45:00Z"
   },
   {
     "id": 4,
@@ -33,6 +33,60 @@
     "success": 0,
     "message": "Kredi kartı limiti yetersiz",
     "seats": "[\"A1\"]",
-    "created_at": "2024-05-22T11:20:00Z"
+    "created_at": "2026-12-11T11:20:00Z"
+  },
+  {
+    "id": 5,
+    "amount": 100.0,
+    "card_last4": "4321",
+    "success": 1,
+    "message": "Ödeme başarılı",
+    "seats": "[\"D4\"]",
+    "created_at": "2026-12-14T09:30:00Z"
+  },
+  {
+    "id": 6,
+    "amount": 200.0,
+    "card_last4": "8765",
+    "success": 1,
+    "message": "Ödeme başarılı",
+    "seats": "[\"A1\", \"A2\"]",
+    "created_at": "2026-12-19T15:10:00Z"
+  },
+  {
+    "id": 7,
+    "amount": 0.0,
+    "card_last4": null,
+    "success": 1,
+    "message": "Ücretsiz etkinlik",
+    "seats": "[\"B6\"]",
+    "created_at": "2026-12-28T13:05:00Z"
+  },
+  {
+    "id": 8,
+    "amount": 120.0,
+    "card_last4": "2468",
+    "success": 0,
+    "message": "Kart bilgileri hatalı",
+    "seats": "[\"B7\"]",
+    "created_at": "2027-01-04T18:40:00Z"
+  },
+  {
+    "id": 9,
+    "amount": 120.0,
+    "card_last4": "2468",
+    "success": 1,
+    "message": "Ödeme başarılı",
+    "seats": "[\"C7\"]",
+    "created_at": "2027-01-04T18:42:00Z"
+  },
+  {
+    "id": 10,
+    "amount": 85.0,
+    "card_last4": "1357",
+    "success": 1,
+    "message": "Ödeme başarılı",
+    "seats": "[\"C2\"]",
+    "created_at": "2027-01-14T12:15:00Z"
   }
 ]

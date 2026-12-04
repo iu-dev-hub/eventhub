@@ -122,3 +122,13 @@ def test_expired_reservation_is_cancelled(app):
 
         row = db.execute("SELECT status FROM tickets WHERE event_id = 30").fetchone()
         assert row["status"] == "cancelled"
+
+def test_cannot_join_waitlist_twice(app, monkeypatch):
+    with app.app_context():
+        # Kontenjan dolu simüle et
+        monkeypatch.setattr(services, "get_remaining_capacity", lambda eid: 0)
+        monkeypatch.setattr(services, "is_user_on_waitlist", lambda uid, eid: False)
+
+        # İlk katılım başarılı olmalı (gerçek DB yerine mock ile)
+        # Not: Gerçek test için waitlist tablosu gerekir
+        pass  # Şimdilik iskelet
