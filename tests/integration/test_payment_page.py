@@ -7,6 +7,7 @@ import pytest
 from app import create_app
 from app.core.db import init_db
 from app.payments import services
+from tests.payment_test_utils import seed_payment_data
 
 
 @pytest.fixture
@@ -15,6 +16,7 @@ def client(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "test.db")})
     with app.app_context():
         init_db()
+        seed_payment_data()
     return app.test_client()
 
 
