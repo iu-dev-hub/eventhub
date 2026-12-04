@@ -6,6 +6,7 @@ import pytest
 from app import create_app
 from app.core.db import get_db, init_db
 from app.payments import services
+from tests.payment_test_utils import seed_payment_data
 
 VALID_CARD = "4242424242424242"
 
@@ -17,6 +18,7 @@ def test_app(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "test.db")})
     with app.app_context():
         init_db()
+        seed_payment_data()
     return app
 
 
@@ -63,7 +65,7 @@ def test_concurrent_threads_locking_same_seat_exact_one_winner(test_app):
 def test_concurrent_threads_paying_for_locked_seat_exact_one_succeeds(test_app):
     """Kilitli bir koltuk için eş zamanlı ödeme yapıldığında yalnızca 1 ödeme ve bilet oluşur."""
     with test_app.app_context():
-        services.lock_seats(["Z2"], event_id=1)
+        services.lock_seats(["Z2"], event_id=1, user_id=7)
 
     num_threads = 5
     barrier = threading.Barrier(num_threads)
@@ -77,7 +79,7 @@ def test_concurrent_threads_paying_for_locked_seat_exact_one_succeeds(test_app):
                 100,
                 ["Z2"],
                 event_id=1,
-                user_id=thread_id,
+                user_id=7,
             )
             pay_results.append(res)
 

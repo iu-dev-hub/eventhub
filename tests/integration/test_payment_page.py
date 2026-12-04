@@ -2,11 +2,13 @@
 
 Test tasarımı: Arayüz yükleme, form alanları ve backend API entegrasyonu.
 """
+
 import pytest
 
 from app import create_app
 from app.core.db import init_db
 from app.payments import services
+from tests.payment_test_utils import login_test_client, seed_payment_data
 
 
 @pytest.fixture
@@ -15,7 +17,8 @@ def client(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "test.db")})
     with app.app_context():
         init_db()
-    return app.test_client()
+        seed_payment_data()
+    return login_test_client(app.test_client())
 
 
 def test_payment_page_renders_successfully(client):
@@ -62,11 +65,14 @@ def test_payment_page_api_integration_flow(client):
     assert lock_resp.get_json()["success"] is True
 
     # 2. Ödeme tamamlama isteği
-    pay_resp = client.post("/api/payment/pay", json={
-        "cardNumber": "4242424242424242",
-        "amount": 300,
-        "seats": seats
-    })
+    pay_resp = client.post(
+        "/api/payment/pay",
+        json={
+            "cardNumber": "4242424242424242",
+            "amount": 300,
+            "seats": seats,
+        },
+    )
     assert pay_resp.status_code == 200
     pay_data = pay_resp.get_json()
     assert pay_data["success"] is True
@@ -84,11 +90,14 @@ def test_payment_page_handles_failed_payment_flow(client):
     seats = ["C1"]
     client.post("/api/seats/lock", json={"seats": seats})
 
-    pay_resp = client.post("/api/payment/pay", json={
-        "cardNumber": "0000000000000000",
-        "amount": 150,
-        "seats": seats
-    })
+    pay_resp = client.post(
+        "/api/payment/pay",
+        json={
+            "cardNumber": "0000000000000000",
+            "amount": 150,
+            "seats": seats,
+        },
+    )
     assert pay_resp.status_code == 200
     data = pay_resp.get_json()
     assert data["success"] is False

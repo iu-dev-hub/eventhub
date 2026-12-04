@@ -9,6 +9,7 @@ import pytest
 from app import create_app
 from app.core.db import get_db, init_db
 from app.payments import services
+from tests.payment_test_utils import login_test_client, seed_payment_data
 
 VALID_CARD = "4242424242424242"
 NO_BALANCE_CARD = "1111111111110000"
@@ -21,7 +22,8 @@ def client(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "test.db")})
     with app.app_context():
         init_db()
-    return app.test_client()
+        seed_payment_data()
+    return login_test_client(app.test_client())
 
 
 def lock(client, seats):
@@ -58,14 +60,14 @@ def test_lock_rejects_empty_seats(client):
 def test_lock_expires_exactly_after_ten_minutes(client):
     start = datetime(2026, 1, 1, 12, 0, 0)
     with client.application.app_context():
-        services.lock_seats(["A1"], now=start)
+        services.lock_seats(["A1"], now=start, user_id=7)
 
         # 9. dakikada hâlâ kilitli
-        ok, _, _ = services.lock_seats(["A1"], now=start + timedelta(minutes=9))
+        ok, _, _ = services.lock_seats(["A1"], now=start + timedelta(minutes=9), user_id=8)
         assert ok is False
 
         # 10. dakikada kilit düşer
-        ok, _, _ = services.lock_seats(["A1"], now=start + timedelta(minutes=10))
+        ok, _, _ = services.lock_seats(["A1"], now=start + timedelta(minutes=10), user_id=8)
         assert ok is True
 
 
@@ -124,9 +126,11 @@ def test_payment_fails_when_seat_is_already_sold(client):
     assert first.get_json()["success"] is True
     assert second.get_json() == {"success": False, "message": "Koltuk zaten satılmış"}
 
+
 def test_payment_page_opens(client):
     response = client.get("/payments/")
     assert response.status_code == 200
+
 
 def test_payment_fails_when_seat_is_not_locked(client):
     response = pay(client, VALID_CARD, ["C1"])
@@ -153,7 +157,8 @@ def test_data_persists_after_app_restart(client, tmp_path):
 
 
 def lock_with(app, seats):
-    return app.test_client().post("/api/seats/lock", json={"seats": seats})
+    client = login_test_client(app.test_client())
+    return client.post("/api/seats/lock", json={"seats": seats})
 
 
 def test_full_card_number_is_never_stored(client):
@@ -182,6 +187,7 @@ def test_invalid_seat_status_is_rejected_by_database(client):
 
 
 # --- Koltuk Durumu ve Kilit Açma Uç Noktaları (TG-133) ---
+
 
 def test_seats_status_endpoint_returns_seat_list(client):
     """GET /api/seats/status tüm koltuk listesini döner."""
@@ -235,3 +241,51 @@ def test_seats_unlock_endpoint_fails_when_no_locked_seats(client):
     assert resp.status_code == 409
     assert resp.get_json()["success"] is False
 
+
+# --- Kullanıcıya Özel Koltuk Kilidi ve Güvenli Ödeme/Açma (TG-201, Task #247) ---
+
+
+def test_seat_endpoints_require_authentication(client):
+    """Oturum açılmadan kilitleme, ödeme ve kilit kaldırma 401 döner."""
+    anon = client.application.test_client()
+    assert anon.post("/api/seats/lock", json={"seats": ["U1"]}).status_code == 401
+    assert (
+        anon.post(
+            "/api/payment/pay",
+            json={"cardNumber": VALID_CARD, "amount": 100, "seats": ["U1"]},
+        ).status_code
+        == 401
+    )
+    assert anon.post("/api/seats/unlock", json={"seats": ["U1"]}).status_code == 401
+
+
+def test_two_users_cannot_lock_same_seat_and_other_cannot_pay_or_unlock(client):
+    """Bir kullanıcının kilitlediği koltuğu başka kullanıcı ödeyemez ve kilidini açamaz."""
+    assert lock(client, ["U2"]).status_code == 200
+
+    other = login_test_client(
+        client.application.test_client(),
+        user_id=8,
+        email="payment-other@example.com",
+        role="participant",
+    )
+
+    # İkinci kullanıcı aynı koltuğu kilitleyemez
+    assert lock(other, ["U2"]).status_code == 409
+
+    # İkinci kullanıcı başkasının kilitlediği koltuk için ödeme yapamaz
+    pay_resp = pay(other, VALID_CARD, ["U2"])
+    assert pay_resp.status_code == 200
+    pay_data = pay_resp.get_json()
+    assert pay_data["success"] is False
+    assert "başka bir kullanıcı" in pay_data["message"]
+
+    # İkinci kullanıcı başkasının kilidini kaldıramaz (403)
+    unlock_resp = other.post("/api/seats/unlock", json={"seats": ["U2"]})
+    assert unlock_resp.status_code == 403
+    assert unlock_resp.get_json()["success"] is False
+
+    # Koltuk hâlâ ilk kullanıcıya ait olarak kilitli kalır ve ödenebilir
+    owner_pay = pay(client, VALID_CARD, ["U2"])
+    assert owner_pay.status_code == 200
+    assert owner_pay.get_json()["success"] is True
