@@ -1,6 +1,7 @@
 """Events modülü entegrasyon testleri - Görev #120 (#32 PB-08)."""
 
 import pytest
+
 from app.core.db import get_db
 
 pytestmark = pytest.mark.integration
@@ -8,16 +9,24 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture(autouse=True)
 def setup_test_db(app):
-    """Mevcut gerçek test şemasına uygun olarak entegrasyon test verilerini dinamik ve hatasız hazırla (Foreign Key aktif)."""
+    """
+    Mevcut gerçek test şemasına uygun olarak entegrasyon test verilerini dinamik ve hatasız
+    hazırla (Foreign Key aktif).
+    """
     with app.app_context():
         db = get_db()
         cursor = db.cursor()
-        
+
         venue_info = cursor.execute("PRAGMA table_info(venues)").fetchall()
         v_cols = [col["name"] for col in venue_info]
         if "id" in v_cols and "name" in v_cols and "capacity" in v_cols:
-            cursor.execute("INSERT OR IGNORE INTO venues (id, name, address, capacity) VALUES (1, 'Ana Salon', 'Ankara', 100)")
-        
+            cursor.execute(
+                (
+                    "INSERT OR IGNORE INTO venues (id, name, address, capacity) VALUES "
+                    "(1, 'Ana Salon', 'Ankara', 100)"
+                )
+            )
+
         user_info = cursor.execute("PRAGMA table_info(users)").fetchall()
         insert_cols = []
         insert_vals = []
@@ -26,7 +35,7 @@ def setup_test_db(app):
             notnull = col["notnull"]
             dflt = col["dflt_value"]
             pk = col["pk"]
-            
+
             if cname == "id":
                 insert_cols.append("id")
                 insert_vals.append(1)
@@ -43,10 +52,13 @@ def setup_test_db(app):
                     insert_vals.append("hash")
                 else:
                     insert_vals.append("test")
-                    
+
         col_str = ", ".join(insert_cols)
         val_placeholder = ", ".join(["?"] * len(insert_vals))
-        cursor.execute(f"INSERT OR IGNORE INTO users ({col_str}) VALUES ({val_placeholder})", tuple(insert_vals))
+        cursor.execute(
+            f"INSERT OR IGNORE INTO users ({col_str}) VALUES ({val_placeholder})",
+            tuple(insert_vals),
+        )
         db.commit()
 
 
@@ -63,21 +75,26 @@ def test_unauthorized_user_cannot_save_draft_event(client, app):
 
 
 def test_saved_draft_event_can_be_queried_from_database(app):
-    """Kaydedilen taslak etkinlik bilgilerinin gerçek SQLite veritabanından zorunlu alanlarla tekrar okunabildiğini doğrula."""
+    """
+    Kaydedilen taslak etkinlik bilgilerinin gerçek SQLite veritabanından zorunlu alanlarla
+    tekrar okunabildiğini doğrula.
+    """
     with app.app_context():
         db = get_db()
         cursor = db.cursor()
-        
+
         cursor.execute(
-            """INSERT INTO events (title, category, status, capacity, venue_id, organizer_id, start_time, end_time) 
+            """INSERT INTO events (
+                title, category, status, capacity, venue_id, organizer_id, start_time, end_time
+            )
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            ("DB Okuma Testi", "Eğitim", "draft", 50, 1, 1, "2026-12-01T10:00", "2026-12-01T12:00")
+            ("DB Okuma Testi", "Eğitim", "draft", 50, 1, 1, "2026-12-01T10:00", "2026-12-01T12:00"),
         )
         db.commit()
-        
+
         cursor.execute("SELECT * FROM events WHERE title = ?", ("DB Okuma Testi",))
         event = cursor.fetchone()
-        
+
         assert event is not None, "Kaydedilen etkinlik veritabanından okunabilmelidir."
         assert event["status"] == "draft"
         assert event["capacity"] == 50

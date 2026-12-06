@@ -165,15 +165,20 @@ def confirm_reservation(ticket_id: int) -> None:
     )
     db.commit()
 
+
 def is_user_on_waitlist(user_id: int, event_id: int) -> bool:
     """Kullanıcının ilgili etkinlikte bekleme listesinde olup olmadığını kontrol eder."""
-    row = get_db().execute(
-        """
+    row = (
+        get_db()
+        .execute(
+            """
         SELECT 1 FROM waitlist
         WHERE user_id = ? AND event_id = ?
         """,
-        (user_id, event_id),
-    ).fetchone()
+            (user_id, event_id),
+        )
+        .fetchone()
+    )
     return row is not None
 
 

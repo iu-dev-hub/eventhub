@@ -1,24 +1,33 @@
 """Events modülü birim (unit) testleri - Görev #120 (#32 PB-08)."""
 
 import pytest
+
 from app.core.db import get_db
-from app.events.services import create_draft_event, EventPermissionError
+from app.events.services import EventPermissionError, create_draft_event
 
 pytestmark = pytest.mark.unit
 
 
 @pytest.fixture(autouse=True)
 def setup_unit_db(app):
-    """Mevcut gerçek test şemasına uygun olarak birim test verilerini dinamik ve hatasız hazırla (Foreign Key aktif)."""
+    """
+    Mevcut gerçek test şemasına uygun olarak birim test verilerini dinamik ve hatasız hazırla
+    (Foreign Key aktif).
+    """
     with app.app_context():
         db = get_db()
         cursor = db.cursor()
-        
+
         venue_info = cursor.execute("PRAGMA table_info(venues)").fetchall()
         v_cols = [col["name"] for col in venue_info]
         if "id" in v_cols and "name" in v_cols and "capacity" in v_cols:
-            cursor.execute("INSERT OR IGNORE INTO venues (id, name, address, capacity) VALUES (1, 'Ana Salon', 'Ankara', 100)")
-        
+            cursor.execute(
+                (
+                    "INSERT OR IGNORE INTO venues (id, name, address, capacity) VALUES "
+                    "(1, 'Ana Salon', 'Ankara', 100)"
+                )
+            )
+
         user_info = cursor.execute("PRAGMA table_info(users)").fetchall()
         insert_cols = []
         insert_vals = []
@@ -27,7 +36,7 @@ def setup_unit_db(app):
             notnull = col["notnull"]
             dflt = col["dflt_value"]
             pk = col["pk"]
-            
+
             if cname == "id":
                 insert_cols.append("id")
                 insert_vals.append(1)
@@ -44,19 +53,32 @@ def setup_unit_db(app):
                     insert_vals.append("hash")
                 else:
                     insert_vals.append("test")
-                    
+
         col_str = ", ".join(insert_cols)
         val_placeholder = ", ".join(["?"] * len(insert_vals))
-        cursor.execute(f"INSERT OR IGNORE INTO users ({col_str}) VALUES ({val_placeholder})", tuple(insert_vals))
-        
-        insert_vals_2 = [2 if c == "id" else ("participant" if c == "role" else val) for c, val in zip(insert_cols, insert_vals)]
-        cursor.execute(f"INSERT OR IGNORE INTO users ({col_str}) VALUES ({val_placeholder})", tuple(insert_vals_2))
+        cursor.execute(
+            f"INSERT OR IGNORE INTO users ({col_str}) VALUES ({val_placeholder})",
+            tuple(insert_vals),
+        )
+
+        insert_vals_2 = [
+            2 if c == "id" else ("participant" if c == "role" else val)
+            for c, val in zip(insert_cols, insert_vals, strict=False)
+        ]
+        cursor.execute(
+            f"INSERT OR IGNORE INTO users ({col_str}) VALUES ({val_placeholder})",
+            tuple(insert_vals_2),
+        )
         db.commit()
 
 
 def test_capacity_exceeds_venue_limit_validation(app, monkeypatch):
-    """BR-2.3: Etkinlik kapasitesi salon kapasitesini aşarsa servis başarısız sonuç ve hata mesajı döndürmelidir."""
+    """
+    BR-2.3: Etkinlik kapasitesi salon kapasitesini aşarsa servis başarısız sonuç ve hata mesajı
+    döndürmelidir.
+    """
     import app.events.services as services_mod
+
     monkeypatch.setattr(services_mod, "is_approved_organizer", lambda *args, **kwargs: True)
 
     if create_draft_event is not None:
@@ -71,7 +93,7 @@ def test_capacity_exceeds_venue_limit_validation(app, monkeypatch):
                 start_time="2026-12-01T10:00",
                 end_time="2026-12-01T12:00",
                 capacity=101,
-                price=100
+                price=100,
             )
             assert success is False
             assert event is None
@@ -81,8 +103,12 @@ def test_capacity_exceeds_venue_limit_validation(app, monkeypatch):
 
 
 def test_valid_capacity_passes_validation(app, monkeypatch):
-    """BR-2.2: Salon kapasitesi dahilindeki değerler geçerli kabul edilmeli ve taslak olarak kaydedilmelidir."""
+    """
+    BR-2.2: Salon kapasitesi dahilindeki değerler geçerli kabul edilmeli ve taslak olarak
+    kaydedilmelidir.
+    """
     import app.events.services as services_mod
+
     monkeypatch.setattr(services_mod, "is_approved_organizer", lambda *args, **kwargs: True)
 
     if create_draft_event is not None:
@@ -97,7 +123,7 @@ def test_valid_capacity_passes_validation(app, monkeypatch):
                 start_time="2026-12-01T10:00",
                 end_time="2026-12-01T12:00",
                 capacity=50,
-                price=100
+                price=100,
             )
             assert success is True, f"Hatalar: {errors}"
             assert event is not None
@@ -109,6 +135,7 @@ def test_valid_capacity_passes_validation(app, monkeypatch):
 def test_zero_price_is_handled_as_free(app, monkeypatch):
     """Bilet fiyatı 0 TL olduğunda sistem tarafından ücretsiz olarak işlendiğini doğrula."""
     import app.events.services as services_mod
+
     monkeypatch.setattr(services_mod, "is_approved_organizer", lambda *args, **kwargs: True)
 
     if create_draft_event is not None:
@@ -123,7 +150,7 @@ def test_zero_price_is_handled_as_free(app, monkeypatch):
                 start_time="2026-12-01T10:00",
                 end_time="2026-12-01T12:00",
                 capacity=50,
-                price=0
+                price=0,
             )
             assert success is True, f"Hatalar: {errors}"
             assert event is not None
@@ -133,8 +160,12 @@ def test_zero_price_is_handled_as_free(app, monkeypatch):
 
 
 def test_is_approved_organizer_false_raises_permission_error_and_does_not_save(app, monkeypatch):
-    """is_approved_organizer False döndüğünde create_draft_event() fonksiyonunun EventPermissionError fırlattığını ve events tablosuna kayıt eklenmediğini doğrula."""
+    """
+    is_approved_organizer False döndüğünde create_draft_event() fonksiyonunun
+    EventPermissionError fırlattığını ve events tablosuna kayıt eklenmediğini doğrula.
+    """
     import app.events.services as services_mod
+
     monkeypatch.setattr(services_mod, "is_approved_organizer", lambda *args, **kwargs: False)
 
     with app.app_context():
@@ -153,9 +184,11 @@ def test_is_approved_organizer_false_raises_permission_error_and_does_not_save(a
                 start_time="2026-12-01T10:00",
                 end_time="2026-12-01T12:00",
                 capacity=50,
-                price=100
+                price=100,
             )
 
         cursor.execute("SELECT COUNT(*) as cnt FROM events")
         final_count = cursor.fetchone()["cnt"]
-        assert final_count == initial_count, "Onaysız organizatör denemesinde veritabanına kayıt eklenmemelidir."
+        assert final_count == initial_count, (
+            "Onaysız organizatör denemesinde veritabanına kayıt eklenmemelidir."
+        )

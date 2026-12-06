@@ -5,6 +5,7 @@ UI testleri Flet kuruluysa çalışır.
 """
 
 import json
+
 import pytest
 
 from mobile_client.core.constants import DEMO_INVALID_PASSWORD, MAX_FAILED_LOGIN_ATTEMPTS

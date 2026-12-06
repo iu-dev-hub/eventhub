@@ -1,4 +1,5 @@
 """Entegrasyon testleri: Eş zamanlı koltuk kilitleme ve çakışma senaryoları (TG-138)."""
+
 from datetime import datetime, timedelta
 
 import pytest
@@ -49,16 +50,12 @@ def test_expired_lock_allows_new_user_to_lock(client):
         assert ok is True
 
         # 5. dakikada Kullanıcı 2 kilitleyemez (hâlâ kilitli)
-        ok2, taken, _ = services.lock_seats(
-            ["B1"], event_id=1, now=start + timedelta(minutes=5)
-        )
+        ok2, taken, _ = services.lock_seats(["B1"], event_id=1, now=start + timedelta(minutes=5))
         assert ok2 is False
         assert taken == ["B1"]
 
         # 10. dakikada kilit süresi dolar; Kullanıcı 2 kilitleyebilir
-        ok3, _, expires = services.lock_seats(
-            ["B1"], event_id=1, now=start + timedelta(minutes=10)
-        )
+        ok3, _, expires = services.lock_seats(["B1"], event_id=1, now=start + timedelta(minutes=10))
         assert ok3 is True
         assert expires == start + timedelta(minutes=20)
 

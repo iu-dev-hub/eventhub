@@ -123,6 +123,7 @@ def test_expired_reservation_is_cancelled(app):
         row = db.execute("SELECT status FROM tickets WHERE event_id = 30").fetchone()
         assert row["status"] == "cancelled"
 
+
 def test_cannot_join_waitlist_twice(app, monkeypatch):
     with app.app_context():
         # Kontenjan dolu simüle et
