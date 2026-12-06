@@ -484,3 +484,61 @@ def publish_event(db, event_id, organizer_id):
     except sqlite3.Error:
         db.rollback()
         return False, None, ["Etkinlik yayınlanırken veritabanı hatası oluştu."]
+
+# BR-2.6: Türkçe büyük/küçük harf karşılaştırması (I/ı ve İ/i dahil).
+def _events_tr_casefold(value):
+    return str(value or "").replace("I", "ı").replace("İ", "i").casefold()
+
+
+def search_events(db, *, q="", category="", date="", user_id=None, user_role=None):
+    """Başlık, kategori ve başlangıç günüyle ara; taslak görünürlüğünü koru.
+
+    - Anonim/katılımcı: sadece yayımlanmış etkinlikler.
+    - Organizatör: kendi taslakları + tüm yayımlanmış etkinlikler.
+    - Admin: tüm etkinlikler (mevcut /events/ listeleme davranışı).
+    Kullanıcı girdileri SQL parametreleriyle aktarılır.
+    """
+    title_text = str(q or "").strip()
+    category_text = str(category or "").strip()
+    date_text = str(date or "").strip()
+
+    conditions = []
+    params = []
+
+    if user_role == "organizer" and user_id:
+        conditions.append("(e.organizer_id = ? OR e.status = 'published')")
+        params.append(user_id)
+    elif user_role != "admin":
+        conditions.append("e.status = 'published'")
+
+    if title_text or category_text:
+        # SQLite'in NOCASE işlevi Türkçe I/İ/ı/i için yeterli değildir.
+        db.create_function("events_tr_casefold", 1, _events_tr_casefold)
+
+    if title_text:
+        conditions.append("instr(events_tr_casefold(e.title), ?) > 0")
+        params.append(_events_tr_casefold(title_text))
+
+    if category_text:
+        conditions.append("events_tr_casefold(e.category) = ?")
+        params.append(_events_tr_casefold(category_text))
+
+    if date_text:
+        try:
+            normalized_date = datetime.strptime(date_text, "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            return []
+        if normalized_date != date_text:
+            return []
+        conditions.append("substr(e.start_time, 1, 10) = ?")
+        params.append(date_text)
+
+    sql = (
+        "SELECT e.id, e.title, e.category, e.venue_id, e.start_time, e.end_time, "
+        "e.capacity, e.price, e.status, e.organizer_id, v.name AS venue_name "
+        "FROM events e LEFT JOIN venues v ON e.venue_id = v.id"
+    )
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
+    sql += " ORDER BY e.id DESC"
+    return [dict(row) for row in db.execute(sql, params).fetchall()]
