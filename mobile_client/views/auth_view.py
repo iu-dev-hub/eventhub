@@ -84,7 +84,8 @@ def _styled_text_field(
     )
 
 
-def _resolve_page(event: Optional[ft.ControlEvent], fallback_page: Optional[ft.Page]) -> Optional[ft.Page]:
+def _resolve_page(event: Optional[ft.ControlEvent],
+                  fallback_page: Optional[ft.Page]) -> Optional[ft.Page]:
     if fallback_page is not None:
         return fallback_page
     if event is not None and getattr(event, "control", None) is not None:
@@ -175,7 +176,8 @@ def build_login_view(
                     alignment=ft.MainAxisAlignment.CENTER,
                     spacing=8,
                     controls=[
-                        ft.Icon(ft.Icons.EVENT_AVAILABLE, color=DEFAULT_THEME.colors.primary, size=32),
+                        ft.Icon(ft.Icons.EVENT_AVAILABLE,
+                                color=DEFAULT_THEME.colors.primary, size=32),
                         ft.Text(
                             DEFAULT_THEME.name,
                             size=26,
@@ -279,7 +281,8 @@ def build_register_view(
             controls=[
                 ft.Icon(ft.Icons.INFO_OUTLINE, color=DEFAULT_THEME.colors.info, size=18),
                 ft.Text(
-                    "Organizatör hesapları yönetici onayından sonra sisteme giriş yapabilir ve etkinlik oluşturabilir (BR-1.5).",
+                    "Organizatör hesapları yönetici onayından sonra sisteme " \
+                    "giriş yapabilir ve etkinlik oluşturabilir (BR-1.5).",
                     size=12,
                     color=DEFAULT_THEME.colors.secondary,
                     expand=True,

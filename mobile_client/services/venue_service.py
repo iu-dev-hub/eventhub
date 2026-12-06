@@ -4,8 +4,8 @@ Bu modül Flet içe aktarmaz; böylece tüm iş kuralları ve validasyonlar CI'd
 Flet kurulu olmadan da test edilebilir (mobile_client/README.md).
 """
 
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -115,7 +115,8 @@ class VenueService:
             return VenueResult(
                 success=False,
                 error_code="forbidden",
-                message="Salon ekleme işlemi yalnızca yöneticiler (admin) tarafından yapılabilir (BR-2.1).",
+                message="Salon ekleme işlemi yalnızca yöneticiler "
+                "(admin) tarafından yapılabilir (BR-2.1).",
             )
 
         field_errors: Dict[str, str] = {}

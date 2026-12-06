@@ -4,12 +4,12 @@ Bu modül Flet içe aktarmaz; böylece tüm iş kuralları ve validasyonlar CI'd
 Flet kurulu olmadan da test edilebilir (mobile_client/README.md).
 """
 
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 import json
-from pathlib import Path
 import re
 import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from mobile_client.core.constants import (
@@ -259,7 +259,8 @@ class AuthService:
         for record in self.load_users():
             rec_email = str(record.get("email", "")).strip().lower()
             rec_username = str(record.get("username", "")).strip().lower()
-            if rec_email == cleaned or (cleaned == ADMIN_USERNAME and rec_username == ADMIN_USERNAME):
+            if rec_email == cleaned or (cleaned == ADMIN_USERNAME
+                                        and rec_username == ADMIN_USERNAME):
                 return dict_to_user(record)
         if cleaned == ADMIN_USERNAME:
             return _build_default_admin_user()
@@ -355,7 +356,8 @@ class AuthService:
             )
 
         approved_user = dict_to_user(target_record)
-        full_name = f"{approved_user.first_name} {approved_user.last_name}".strip() or approved_user.email
+        full_name = (f"{approved_user.first_name} {approved_user.last_name}".strip()
+                     or approved_user.email)
         return AuthResult(
             success=True,
             message=f"{full_name} organizatör olarak onaylandı.",
