@@ -127,10 +127,10 @@ def build_login_view(
             on_login_success(result)
 
     email_field = _styled_text_field(
-        label="E-posta Adresi",
-        hint_text="ornek@itu.edu.tr",
+        label="E-posta Adresi veya Kullanıcı Adı",
+        hint_text="ornek@igdir.edu.tr veya admin",
         prefix_icon=ft.Icons.EMAIL_OUTLINED,
-        keyboard_type=ft.KeyboardType.EMAIL,
+        keyboard_type=ft.KeyboardType.TEXT,
     )
     if initial_email:
         email_field.value = initial_email
@@ -199,11 +199,12 @@ def build_login_view(
                     controls=[go_register_button],
                 ),
                 ft.Text(
-                    "Demo: users.json içindeki e-posta ile giriş yapabilirsiniz\n"
+                    "Demo: users.json içindeki e-posta veya admin ile giriş yapabilirsiniz\n"
+                    "Admin: admin\n"
                     "Organizatör: ahmet@igdir.edu.tr\n"
                     "Katılımcı: ayse@igdir.edu.tr\n"
                     "Katılımcı: mehmet@igdir.edu.tr\n"
-                    "Katılımcı: fatma@igdir.edu.tr\n"
+                    "Organizatör: fatma@igdir.edu.tr\n"
                     "(şifre '1234' hatalı kabul edilir).",
                     size=11,
                     color=DEFAULT_THEME.colors.text_secondary,
@@ -278,7 +279,7 @@ def build_register_view(
             controls=[
                 ft.Icon(ft.Icons.INFO_OUTLINE, color=DEFAULT_THEME.colors.info, size=18),
                 ft.Text(
-                    "Organizatör hesapları yönetici onayından sonra etkinlik oluşturabilir (BR-1.5).",
+                    "Organizatör hesapları yönetici onayından sonra sisteme giriş yapabilir ve etkinlik oluşturabilir (BR-1.5).",
                     size=12,
                     color=DEFAULT_THEME.colors.secondary,
                     expand=True,
