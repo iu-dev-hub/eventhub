@@ -20,15 +20,54 @@
 /app/templates/tickets/            @iu-dev-hub/team-tickets
 /app/templates/payments/           @iu-dev-hub/team-payments
 
-# Module tests: a team's tests can only be changed with that team's approval   [YENİ]
-/tests/unit/test_accounts.py              @iu-dev-hub/team-accounts
-/tests/unit/test_events.py                @iu-dev-hub/team-events
-/tests/unit/test_tickets.py               @iu-dev-hub/team-tickets
-/tests/unit/test_payments.py              @iu-dev-hub/team-payments
-/tests/integration/test_accounts.py       @iu-dev-hub/team-accounts
-/tests/integration/test_events.py         @iu-dev-hub/team-events
-/tests/integration/test_tickets.py        @iu-dev-hub/team-tickets
-/tests/integration/test_payments.py       @iu-dev-hub/team-payments
+# Module tests: a team's tests can only be changed with that team's approval
+# Kural: Yeni test dosyaları modül adıyla başlar: test_<modül>_<konu>.py
+#        (ör. tests/unit/test_tickets_waitlist.py). Böyle başlamayan eski dosyalar
+#        aşağıda tek tek listelenmiştir. Hiçbir satıra uymayan test dosyası
+#        varsayılan olarak scrum-masters onayına düşer (ilk satır).
+# ÖNEMLİ: Son eşleşen satır geçerlidir; tekil dosyalar joker satırlardan SONRA gelir.
+/tests/                                              @iu-dev-hub/scrum-masters
+
+/tests/unit/test_accounts*.py                        @iu-dev-hub/team-accounts
+/tests/integration/test_accounts*.py                 @iu-dev-hub/team-accounts
+/tests/unit/test_events*.py                          @iu-dev-hub/team-events
+/tests/integration/test_events*.py                   @iu-dev-hub/team-events
+/tests/unit/test_tickets*.py                         @iu-dev-hub/team-tickets
+/tests/integration/test_tickets*.py                  @iu-dev-hub/team-tickets
+/tests/unit/test_payments*.py                        @iu-dev-hub/team-payments
+/tests/integration/test_payments*.py                 @iu-dev-hub/team-payments
+
+# Eski adlandırmayla yazılmış dosyalar (modüle göre)
+/tests/integration/test_admin_auth.py                @iu-dev-hub/team-accounts
+/tests/integration/test_admin_dashboard.py           @iu-dev-hub/team-accounts
+/tests/integration/test_approval_schema_preservation.py  @iu-dev-hub/team-accounts
+/tests/integration/test_event_approval_transitions.py    @iu-dev-hub/team-accounts
+/tests/integration/test_organizer_status_transitions.py  @iu-dev-hub/team-accounts
+/tests/integration/test_tg185_organizer_approval.py  @iu-dev-hub/team-accounts
+/tests/unit/test_organizer_listing.py                @iu-dev-hub/team-accounts
+
+/tests/unit/test_event_*.py                          @iu-dev-hub/team-events
+/tests/integration/test_event_*.py                   @iu-dev-hub/team-events
+/tests/unit/test_draft_events.py                     @iu-dev-hub/team-events
+/tests/integration/test_draft_events.py              @iu-dev-hub/team-events
+/tests/unit/test_publish_event.py                    @iu-dev-hub/team-events
+/tests/integration/test_publish*.py                  @iu-dev-hub/team-events
+/tests/unit/test_venues*.py                          @iu-dev-hub/team-events
+/tests/integration/test_venues*.py                   @iu-dev-hub/team-events
+
+/tests/unit/test_payment_*.py                        @iu-dev-hub/team-payments
+/tests/integration/test_payment_*.py                 @iu-dev-hub/team-payments
+/tests/unit/test_reservation_*.py                    @iu-dev-hub/team-payments
+/tests/integration/test_reservation_*.py             @iu-dev-hub/team-payments
+/tests/unit/test_seats_status.py                     @iu-dev-hub/team-payments
+/tests/unit/test_unlock_seats.py                     @iu-dev-hub/team-payments
+/tests/unit/test_my_tickets_service.py               @iu-dev-hub/team-payments
+/tests/integration/test_my_tickets_*.py              @iu-dev-hub/team-payments
+/tests/integration/test_concurrency_race_condition.py    @iu-dev-hub/team-payments
+/tests/integration/test_concurrent_seat_conflict.py      @iu-dev-hub/team-payments
+
+# Ortak kod testleri (app/core): scrum-masters
+/tests/integration/test_tickets_event_fk.py          @iu-dev-hub/scrum-masters
 
 # Shared code, schema and layout: affects all teams
 /app/__init__.py                   @iu-dev-hub/scrum-masters
@@ -65,6 +104,6 @@
 # --- Mobil Uygulama (team-mobile) ---
 /app/api/                                 @iu-dev-hub/team-mobile
 /mobile_client/                           @iu-dev-hub/team-mobile
-/tests/unit/test_api.py                   @iu-dev-hub/team-mobile
-/tests/integration/test_api.py            @iu-dev-hub/team-mobile
-/tests/unit/test_mobile_client.py         @iu-dev-hub/team-mobile
+/tests/unit/test_api*.py                  @iu-dev-hub/team-mobile
+/tests/integration/test_api*.py           @iu-dev-hub/team-mobile
+/tests/unit/test_mobile*.py               @iu-dev-hub/team-mobile

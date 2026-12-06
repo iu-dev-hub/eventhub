@@ -8,6 +8,8 @@ requires-python = ">=3.12"
 testpaths = ["tests"]
 addopts = "-ra"
 markers = [
+    "unit: birim testleri",
+    "integration: entegrasyon testleri",
     "e2e: Playwright ile uçtan uca testler (tarayıcı gerektirir)",
 ]
 
@@ -18,6 +20,8 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
+# Hafta 9 kalite kapısı: satır + dal kapsaması %70'in altına düşerse pytest --cov başarısız olur.
+fail_under = 70
 
 [tool.ruff]
 line-length = 100
