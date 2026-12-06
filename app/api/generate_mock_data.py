@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 EventHub API uç noktaları için sahte veriler oluşturmaya yarayan komut dosyası.
-Bu komut dosyası, app/api dizinindeki JSON dosyalarını okur ve 
+Bu komut dosyası, app/api dizinindeki JSON dosyalarını okur ve
 API testleri için sahte yanıtlar sağlamak amacıyla kullanılabilir.
 """
 
@@ -55,7 +55,7 @@ def get_reservation_seats():
 # Örnek kullanım
 if __name__ == "__main__":
     print("Loading mock data for EventHub API...")
-    
+
     venues = get_venues()
     users = get_users()
     events = get_events()
@@ -64,7 +64,7 @@ if __name__ == "__main__":
     payments = get_payments()
     reservations = get_reservations()
     reservation_seats = get_reservation_seats()
-    
+
     print(f"Loaded {len(venues)} venues")
     print(f"Loaded {len(users)} users")
     print(f"Loaded {len(events)} events")
@@ -73,7 +73,7 @@ if __name__ == "__main__":
     print(f"Loaded {len(payments)} payments")
     print(f"Loaded {len(reservations)} reservations")
     print(f"Loaded {len(reservation_seats)} reservation seats")
-    
+
     # Örnek olarak ilk kayıtları yazdır
     if venues:
         print("\nFirst venue:", venues[0])
