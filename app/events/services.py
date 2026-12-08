@@ -304,7 +304,7 @@ def get_event_detail(db, event_id, user_id=None, user_role=None):
     """TG-190: Etkinlik detayını kullanıcı rolüne göre görünürse döndürür.
 
     Yayınlanmış etkinlikler anonim kullanıcılar dahil herkese açıktır.
-    Taslakları sadece sahibi olan organizatör veya admin görebilir.
+    Taslak ve iptal edilmiş etkinlikleri sadece sahibi organizatör veya admin görebilir.
     Yetkisiz erişimde ve bulunamayan etkinlikte None döner.
 
     user_id ve user_role, istek verisinden değil güvenilir oturumdan alınmalıdır.
@@ -317,11 +317,11 @@ def get_event_detail(db, event_id, user_id=None, user_role=None):
     if event["status"] == "published":
         return event
 
-    # Sadece taslak durumuna yönelik erişim izni tanımlıdır.
-    if event["status"] != "draft":
+    # Taslak ve iptal edilmiş etkinlikler herkese açık değildir.
+    if event["status"] not in ("draft", "cancelled"):
         return None
 
-    # Anonim veya geçersiz kullanıcı taslaklara erişemez.
+    # Anonim veya geçersiz kullanıcı bu etkinliklere erişemez.
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1:
         return None
 
@@ -485,6 +485,7 @@ def publish_event(db, event_id, organizer_id):
         db.rollback()
         return False, None, ["Etkinlik yayınlanırken veritabanı hatası oluştu."]
 
+
 # BR-2.6: Türkçe büyük/küçük harf karşılaştırması (I/ı ve İ/i dahil).
 def _events_tr_casefold(value):
     return str(value or "").replace("I", "ı").replace("İ", "i").casefold()
@@ -542,3 +543,52 @@ def search_events(db, *, q="", category="", date="", user_id=None, user_role=Non
         sql += " WHERE " + " AND ".join(conditions)
     sql += " ORDER BY e.id DESC"
     return [dict(row) for row in db.execute(sql, params).fetchall()]
+
+
+def get_event_booking_summary(db, event_id):
+    """BR-2.7: Etkinliğin aktif bilet ve rezervasyon özetini döndürür.
+
+    Salt okunur çalışır; diğer modüllerin kayıtlarını değiştirmez.
+    Bilet ve rezervasyon sayıları birbirinden bağımsızdır.
+    """
+    if isinstance(event_id, bool) or not isinstance(event_id, int) or event_id < 1:
+        return None
+
+    if db.execute("SELECT id FROM events WHERE id = ?", (event_id,)).fetchone() is None:
+        return None
+
+    ticket_rows = db.execute(
+        """
+        SELECT status, COUNT(*) AS total
+        FROM tickets
+        WHERE event_id = ? AND status IN ('paid', 'reserved')
+        GROUP BY status
+        """,
+        (event_id,),
+    ).fetchall()
+    reservation_rows = db.execute(
+        """
+        SELECT status, COUNT(*) AS total
+        FROM reservations
+        WHERE event_id = ? AND status IN ('confirmed', 'pending')
+        GROUP BY status
+        """,
+        (event_id,),
+    ).fetchall()
+
+    ticket_counts = {row["status"]: row["total"] for row in ticket_rows}
+    reservation_counts = {row["status"]: row["total"] for row in reservation_rows}
+
+    paid = ticket_counts.get("paid", 0)
+    reserved = ticket_counts.get("reserved", 0)
+    confirmed = reservation_counts.get("confirmed", 0)
+    pending = reservation_counts.get("pending", 0)
+
+    return {
+        "event_id": event_id,
+        "paid_tickets": paid,
+        "reserved_tickets": reserved,
+        "confirmed_reservations": confirmed,
+        "pending_reservations": pending,
+        "has_active_bookings": any((paid, reserved, confirmed, pending)),
+    }

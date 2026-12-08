@@ -104,6 +104,13 @@
                     </button>
                 </form>
                 {% endif %}
+                {% if can_cancel_event | default(false) %}
+                <form action="{{ url_for('events.cancel', event_id=event.id) }}" method="post" style="margin: 0;" onsubmit="return confirm('Bu etkinliği iptal etmek istediğinize emin misiniz? İptal işlemi geri alınamaz.');">
+                    <button type="submit" class="btn btn-cancel-event" style="background-color: #B91C1C; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
+                        Etkinliği İptal Et
+                    </button>
+                </form>
+                {% endif %}
             </div>
         </div>
     </div>
