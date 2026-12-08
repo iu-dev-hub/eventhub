@@ -1,4 +1,3 @@
-
 from flask import flash, g, jsonify, redirect, render_template, request, session, url_for
 
 from app.accounts.security import role_required
@@ -34,10 +33,7 @@ def index():
     else:
         events = all_visible_events
 
-    can_create_event = (
-        user_role == "organizer"
-        and services.is_approved_organizer(user_id, db)
-    )
+    can_create_event = user_role == "organizer" and services.is_approved_organizer(user_id, db)
 
     return render_template(
         "events/index.html",
@@ -127,12 +123,23 @@ def event_detail(event_id):
         return jsonify({"error": "Etkinlik bulunamadı."}), 404
 
     if is_html:
+        # Arayüzdeki buton yalnızca güncel onayı bulunan etkinlik sahibine görünür.
+        # Asıl yetki kontrolü yine POST /cancel endpoint'inde yapılır.
+        can_cancel_event = (
+            event["status"] == "published"
+            and user_role == "organizer"
+            and isinstance(user_id, int)
+            and not isinstance(user_id, bool)
+            and event["organizer_id"] == user_id
+            and services.is_approved_organizer(user_id, get_db())
+        )
         return (
             render_template(
                 "events/detail.html",
                 event=event,
                 user_role=user_role,
                 current_user_id=user_id,
+                can_cancel_event=can_cancel_event,
             ),
             200,
         )
@@ -160,9 +167,7 @@ def _wants_html():
 
     # Eşit q değerinde medya türü özgüllüğünü Werkzeug belirler.
     # Aynı özgüllükte JSON ilk sırada olduğu için varsayılan JSON kalır.
-    best = accept.best_match(
-        ["application/json", "text/html", "application/xhtml+xml"]
-    )
+    best = accept.best_match(["application/json", "text/html", "application/xhtml+xml"])
 
     return best in ("text/html", "application/xhtml+xml")
 
@@ -213,9 +218,7 @@ def publish(event_id):
                 else url_for("events.index")
             )
 
-        return jsonify(
-            {"error": errors[0], "errors": errors}
-        ), status_code
+        return jsonify({"error": errors[0], "errors": errors}), status_code
 
     msg = f"Etkinlik başarıyla yayınlandı. (Etkinlik No: {event['id']})"
 
@@ -225,6 +228,44 @@ def publish(event_id):
         return redirect(url_for("events.index"))
 
     return jsonify({"message": msg, "event": event}), 200
+
+
+# BR-2.7: Etkinlik iptal endpoint'i. Şema desteği yoksa servis güvenli şekilde reddeder.
+@bp.route("/<int:event_id>/cancel", methods=["POST"])
+@role_required("organizer")
+def cancel(event_id):
+    """Yalnızca onaylı etkinlik sahibi iptal edebilir; bilet kayıtları korunur."""
+    from app.events.cancellation import cancel_event
+
+    is_html = _wants_html()
+    try:
+        ok, event, errors = cancel_event(get_db(), event_id, g.user_id)
+    except services.EventPermissionError as exc:
+        if is_html:
+            flash(str(exc), "error")
+            return redirect(url_for("events.index"))
+        return jsonify({"error": str(exc)}), 403
+
+    if not ok:
+        message = errors[0]
+        if message == "Etkinlik bulunamadı.":
+            status = 404
+        elif "şema" in message.lower() or "veritabanı hatası" in message.lower():
+            status = 503
+        elif "zaten iptal" in message.lower() or "yalnızca yayınlanmış" in message.lower():
+            status = 409
+        else:
+            status = 400
+        if is_html:
+            flash(message, "error")
+            return redirect(url_for("events.index"))
+        return jsonify({"error": message, "errors": errors}), status
+
+    message = f"Etkinlik iptal edildi. (Etkinlik No: {event['id']})"
+    if is_html:
+        flash(message, "success")
+        return redirect(url_for("events.index"))
+    return jsonify({"message": message, "event": event}), 200
 
 
 # Salon listeleme: /events/venues ve /events/venues/ desteklenir.
@@ -242,7 +283,8 @@ def venues_list_ui():
         and db.execute(
             "SELECT 1 FROM users WHERE id = ? AND role = 'admin'",
             (user_id,),
-        ).fetchone() is not None
+        ).fetchone()
+        is not None
     )
 
     return render_template(
@@ -271,9 +313,7 @@ def create_venue_api():
 
     status = 409 if errors == ["Bu isimde bir salon zaten mevcut."] else 400
 
-    return jsonify(
-        {"error": errors[0], "errors": errors}
-    ), status
+    return jsonify({"error": errors[0], "errors": errors}), status
 
 
 # Salon oluşturma sayfası: iki adres biçimini de kabul eder.

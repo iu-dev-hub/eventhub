@@ -328,18 +328,17 @@ dönüş: `(ok: bool, venue: dict | None, errors: list[str])`.
 
 Hata durumlarında veritabanına kayıt yazılmaz.
 
-### 2.3 Salon listeleme — PLANLANAN (henüz kodlanmadı)
+### 2.3 Salon listeleme — TAMAMLANDI (PB-02)
 
-Salon listeleme servisi/ekranı #26 (PB-02) kapsamındadır ve bu sözleşme sürümünde
-kodlanmış değildir. Diğer modüllerin salon bilgisine ihtiyacı olursa **`venues` tablosunu
-doğrudan okumak yerine** Events'in sağlayacağı servis kullanılmalıdır:
+Salon listeleme Events modülünde uygulanmıştır.
 
-| Servis (planlanan) | Giriş | Dönüş | Hata |
-|---|---|---|---|
-| `list_venues(db)` | – | `list[venue]` (2.1 biçimi, `name`'e göre sıralı) | – |
-| `get_venue(db, venue_id)` | `venue_id: int` | `venue` veya `None` | – |
+- **HTTP endpoint:** `GET /events/venues` (sondaki `/` ile de erişilebilir).
+- **Servis:** `app.events.services.get_all_venues()`; Flask uygulama bağlamında `get_db()` kullanır, `venues` tablosundan `id`, `name`, `address`, `capacity` alanlarını `ORDER BY name` ile getirir.
+- **Arayüz:** `app/templates/events/venues.html`; tüm salonları listeler. Salon ekleme butonu yalnızca oturum rolü `admin` olan ve veritabanında da `admin` olarak kayıtlı kullanıcıya gösterilir.
+- **Salon oluşturma API'si:** `POST /events/venues` (yalnızca `admin`); JSON veya form verisi alır, başarılıysa HTTP 201 döndürür.
+- **Salon oluşturma arayüzü:** `GET/POST /events/venues/create` (yalnızca `admin`); başarılı form kaydından sonra salon listesine yönlendirir.
 
-Bu imzalar ilgili görev başlayınca kesinleşir; değişirse bu bölüm güncellenir.
+`get_all_venues()` bir salon listesi döndürür; önceki taslakta geçen `list_venues(db)` ve `get_venue(db, venue_id)` isimli servisler mevcut uygulamanın sunulan sözleşmesi değildir. Diğer modüller için yeni servis arayüzleri gerektiğinde ayrıca tanımlanır.
 
 ### 2.4 Etkinlik verisi (`events`) — BR-2.2, BR-2.3
 
@@ -409,7 +408,7 @@ kodunun incelenmesiyle bulunan bilgiyi belirtir; ekibin yazılı onayı anlamın
 | 7 | `events.organizer_id` ile organizatör raporu (BR-4.7) | Payments | **Açık karar**, onay bekleniyor |
 | 8 | `events` tablosunun eklenmesi: Events ekibi ayrı görevle ekler; Tickets o zamana kadar tabloyu kendi testlerinde oluşturmaz | Events / Tickets | **Açık karar** |
 | 9 | Salon adı UNIQUE kısıtı (2.1) | Scrum Master | **Açık karar**, Scrum Master netleştirecek |
-| 10 | Salon listeleme servis imzaları (2.3) | Events | **Açık karar** |
+| 10 | Salon listeleme servisi ve sayfası (2.3) | Events | **Koddan teyit:** `get_all_venues()` ve `GET /events/venues` uygulanmış; eski planlanan servis adları sözleşmeden çıkarıldı |
 | 11 | Kapasite/zaman çakışması (BR-2.3, BR-2.4) hata biçimi. Öneri: 400 `{"error", "errors"}` (2.2 ile aynı) | Events | **Açık karar** |
 
 ### 2.7 Ortak hata yanıtı biçimi (Events uçları)
@@ -468,9 +467,16 @@ yapılır.
 | Oturum yok | 401 `{"error": "Oturum açılmamış."}` |
 | Rol `organizer` değil veya onaylı değil | 403 `{"error": "..."}` ve kayıt yazılmaz |
 
-`GET /events/<id>` (`@login_required`): etkinliği 2.4 alanlarıyla JSON döndürür. `draft` etkinlik
-yalnızca sahibine (`organizer_id == g.user_id`) ve `admin`'e görünür; diğerleri 404 alır
-(taslağın varlığı sızdırılmaz). Etkinlik yoksa 404 `{"error": "Etkinlik bulunamadı."}`.
+**`GET /events/<id>` — Etkinlik detayı (TG-190 / TG-193):**
+
+Bu uç noktada `@login_required` bulunmaz. `app.events.services.get_event_detail(db, event_id, user_id, user_role)` servisindeki görünürlük kuralları uygulanır:
+
+- `published` etkinlikler anonim kullanıcılar dahil herkese açıktır.
+- `draft` etkinlikleri yalnızca sahibi olan organizatör veya `admin` görebilir.
+- Yetkisiz erişimde taslağın varlığı açıklanmaz; HTTP 404 döndürülür.
+- Etkinlik bulunamadığında HTTP 404 döndürülür.
+
+Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edilirse etkinlik detay veya 404 şablonu, JSON tercih edilirse etkinlik nesnesi veya `{"error": "Etkinlik bulunamadı."}` yanıtı döndürülür. `Accept` başlığı belirtilmediğinde mevcut uygulama JSON yanıtını tercih eder.
 
 ---
 
