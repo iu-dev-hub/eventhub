@@ -24,9 +24,12 @@ def test_dashboard_admin_menu_uses_current_database_role(app, client, database_r
 def test_admin_follows_dashboard_link_to_organizer_approvals(app, client):
     with app.app_context():
         register_user("menu-admin@example.com", "Password123", role="admin")
-    assert client.post(
-        "/accounts/login", json={"email": "menu-admin@example.com", "password": "Password123"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/accounts/login", json={"email": "menu-admin@example.com", "password": "Password123"}
+        ).status_code
+        == 200
+    )
     html = client.get("/accounts/dashboard").get_data(as_text=True)
     assert 'href="/accounts/admin/organizers"' in html
     assert client.get("/accounts/admin/organizers").status_code == 200
