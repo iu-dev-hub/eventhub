@@ -47,9 +47,7 @@ def _draft_fields(**overrides):
 def test_capacity_exceeds_venue_limit_validation(app):
     """Etkinlik kapasitesi salonun kapasitesini aşamaz."""
     with app.app_context():
-        valid, event, errors = services.create_draft_event(
-            get_db(), **_draft_fields(capacity=101)
-        )
+        valid, event, errors = services.create_draft_event(get_db(), **_draft_fields(capacity=101))
 
         assert valid is False
         assert event is None
@@ -71,9 +69,7 @@ def test_valid_capacity_passes_validation(app):
 def test_zero_price_is_handled_as_free(app):
     """Sıfır lira tutarı ücretsiz etkinlik olarak saklanmalı."""
     with app.app_context():
-        valid, event, errors = services.create_draft_event(
-            get_db(), **_draft_fields(price=0)
-        )
+        valid, event, errors = services.create_draft_event(get_db(), **_draft_fields(price=0))
 
         assert valid is True, f"Hatalar: {errors}"
         assert event is not None
