@@ -38,11 +38,11 @@
             <div class="event-info" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 24px 0; padding: 20px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px;">
                 <p style="margin: 0; color: #475569;">
                     <strong style="display: block; color: #172554; margin-bottom: 4px;">Başlangıç Tarih ve Saati</strong>
-                    {{ event.start_time or 'Belirtilmedi' }}
+                    <time datetime="{{ event.start_time }}">{{ event.start_time | event_datetime }}</time>
                 </p>
                 <p style="margin: 0; color: #475569;">
                     <strong style="display: block; color: #172554; margin-bottom: 4px;">Bitiş Tarih ve Saati</strong>
-                    {{ event.end_time or 'Belirtilmedi' }}
+                    <time datetime="{{ event.end_time }}">{{ event.end_time | event_datetime }}</time>
                 </p>
                 <p style="margin: 0; color: #475569;">
                     <strong style="display: block; color: #172554; margin-bottom: 4px;">Salon Adı</strong>
