@@ -36,6 +36,13 @@ def qa_event_data(app):
                 "'2027-01-20T10:00', '2027-01-20T12:00', 50, ?, ?, ?)",
                 (event_id, price, status, owner_id),
             )
+        # Verify decimal formatting on a distinct published event.
+        db.execute(
+            "INSERT INTO events (id, title, category, venue_id, start_time, "
+            "end_time, capacity, price, status, organizer_id) "
+            "VALUES (6105, 'QA Published Decimal Event', 'Education', 6101, "
+            "'2027-02-20T10:00', '2027-02-20T12:00', 50, 99.5, 'published', 6101)"
+        )
         db.commit()
 
 
@@ -82,6 +89,12 @@ def test_integer_and_decimal_price_in_list(qa_event_data, client):
     text = response.get_data(as_text=True)
     assert "150 TL" in text
     assert "150.0 TL" not in text
+    # Decimal price must also display correctly for public published events.
+    assert "QA Published Decimal Event" in text
+    assert "99.50 TL" in text
+    detail = _get_html(client, "/events/6105")
+    assert detail.status_code == 200
+    assert "99.50 TL" in detail.get_data(as_text=True)
     _login(client, 6101, "organizer")
     text = _get_html(client, "/events/").get_data(as_text=True)
     assert "99.50 TL" in text
