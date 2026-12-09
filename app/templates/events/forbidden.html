@@ -6,7 +6,7 @@
 <div style="background-color: #F7F8FC; padding: 40px 20px; min-height: 80vh;">
     <div style="max-width: 720px; margin: 0 auto;">
         <div class="event-forbidden-card" style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 40px 32px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); text-align: center;">
-            <span style="display: inline-block; background-color: #FEF3C7; color: #92400E; padding: 6px 14px; border-radius: 9999px; font-size: 13px; font-weight: 700; margin-bottom: 16px;">403</span>
+            <span style="display: inline-block; background-color: #FEF3C7; color: #92400E; padding: 6px 14px; border-radius: 9999px; font-size: 13px; font-weight: 700; margin-bottom: 16px;">{{ error_code | default(403) }}</span>
             <h1 style="color: #172554; margin: 0 0 12px 0; font-size: 28px;">Bu sayfaya erişim yetkiniz bulunmuyor</h1>
             <p style="color: #64748B; margin: 0 0 28px 0; line-height: 1.6;">{{ message }}</p>
             <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
