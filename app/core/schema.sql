@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS events (
     end_time     TEXT    NOT NULL,
     capacity     INTEGER NOT NULL CHECK (capacity > 0),
     price        REAL    NOT NULL DEFAULT 0 CHECK (price >= 0),
-    status       TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+    status       TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'cancelled')),
     organizer_id INTEGER NOT NULL,
     FOREIGN KEY (venue_id) REFERENCES venues(id),
     FOREIGN KEY (organizer_id) REFERENCES users(id)
@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS reservation_seats (
     reservation_id INTEGER NOT NULL,
     event_id       INTEGER NOT NULL,
     seat_code      TEXT NOT NULL,
-    created_at     TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
     FOREIGN KEY (reservation_id) REFERENCES reservations(id) ON DELETE CASCADE,
     UNIQUE (event_id, seat_code)
 );

@@ -7,9 +7,11 @@
     <div style="display: flex; justify-content: space-between; align-items: center; max-width: 1200px; margin: 0 auto 30px auto; flex-wrap: wrap; gap: 16px;">
         <h1 style="color: #172554; margin: 0;">Etkinlikler</h1>
         <div style="display: flex; gap: 12px; align-items: center;">
+            {% if can_create_event %}
             <a href="{{ url_for('events.create') }}" style="display: inline-block; padding: 10px 20px; background-color: #2563EB; color: #FFFFFF; text-decoration: none; border-radius: 8px; font-weight: bold;">
                 + Yeni Etkinlik Oluştur
             </a>
+            {% endif %}
             <a href="{{ url_for('events.venues_list_ui') }}" style="display: inline-block; padding: 10px 20px; background-color: #2B3A67; color: #FFFFFF; text-decoration: none; border-radius: 8px; font-weight: bold;">
                 Salonları Yönet
             </a>
@@ -17,6 +19,38 @@
     </div>
 
     <div style="max-width: 1200px; margin: 0 auto;">
+        <!-- BR-2.6: Başlık, kategori ve tarihe göre etkinlik arama -->
+        <form action="{{ url_for('events.index') }}" method="get" aria-label="Etkinlik arama"
+              style="background: #fff; border: 1px solid #E2E8F0; border-radius: 12px;
+                     padding: 20px; margin-bottom: 24px; display: flex; gap: 12px;
+                     align-items: end; flex-wrap: wrap;">
+            <div style="flex: 2 1 200px;">
+                <label for="search-q" style="display: block; margin-bottom: 6px; font-weight: 600;">Etkinlik başlığı</label>
+                <input id="search-q" name="q" type="search" value="{{ search_q }}"
+                       placeholder="Örn: Yazılım Semineri"
+                       style="box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #CBD5E1; border-radius: 8px;">
+            </div>
+            <div style="flex: 1 1 160px;">
+                <label for="search-category" style="display: block; margin-bottom: 6px; font-weight: 600;">Kategori</label>
+                <select id="search-category" name="category"
+                        style="box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #CBD5E1; border-radius: 8px;">
+                    <option value="">Tüm kategoriler</option>
+                    {% for item in search_categories %}
+                    <option value="{{ item }}" {% if item == search_category %}selected{% endif %}>{{ item }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="flex: 1 1 150px;">
+                <label for="search-date" style="display: block; margin-bottom: 6px; font-weight: 600;">Başlangıç tarihi</label>
+                <input id="search-date" name="date" type="date" value="{{ search_date }}"
+                       style="box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #CBD5E1; border-radius: 8px;">
+            </div>
+            <button type="submit" style="padding: 11px 20px; color: #fff; background: #2563EB;
+                    border: none; border-radius: 8px; font-weight: 600; cursor: pointer;">Ara</button>
+            <a href="{{ url_for('events.index') }}" style="padding: 10px 16px;
+               border-radius: 8px; background: #E2E8F0; color: #172554;
+               text-decoration: none; font-weight: 600;">Temizle</a>
+        </form>
         {% if events %}
         <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 24px;">
             {% for event in events %}
@@ -41,7 +75,7 @@
 
                     <p style="color: #64748B; margin: 0 0 10px 0; font-size: 14px;"><strong>Kategori:</strong> {{ event.category }}</p>
                     <p style="color: #64748B; margin: 0 0 10px 0; font-size: 14px;"><strong>Salon:</strong> {{ event.venue_name or event.venue_id }}</p>
-                    <p style="color: #64748B; margin: 0 0 10px 0; font-size: 14px;"><strong>Tarih:</strong> {{ event.start_time }} - {{ event.end_time }}</p>
+                    <p style="color: #64748B; margin: 0 0 10px 0; font-size: 14px;"><strong>Tarih:</strong> <time datetime="{{ event.start_time }}">{{ event.start_time | event_datetime }}</time> - <time datetime="{{ event.end_time }}">{{ event.end_time | event_datetime }}</time></p>
                     <p style="color: #64748B; margin: 0 0 10px 0; font-size: 14px;">
                         <strong>Kapasite:</strong> {{ event.capacity }} | 
                         <strong>Fiyat:</strong> {{ 'Ücretsiz' if event.price == 0 else (event.price ~ ' TL') }}
@@ -65,7 +99,7 @@
         </div>
         {% else %}
         <div style="text-align: center; padding: 50px; background-color: #FFFFFF; border-radius: 16px; border: 1px dashed #E2E8F0;">
-            <p style="color: #64748B; font-size: 16px; margin: 0;">Henüz listelenecek bir etkinlik bulunmamaktadır.</p>
+            <p style="color: #64748B; font-size: 16px; margin: 0;">{% if search_q or search_category or search_date %}Arama kriterlerine uygun etkinlik bulunamadı.{% else %}Henüz listelenecek bir etkinlik bulunmamaktadır.{% endif %}</p>
         </div>
         {% endif %}
     </div>

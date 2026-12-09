@@ -38,11 +38,11 @@
             <div class="event-info" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 24px 0; padding: 20px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px;">
                 <p style="margin: 0; color: #475569;">
                     <strong style="display: block; color: #172554; margin-bottom: 4px;">Başlangıç Tarih ve Saati</strong>
-                    {{ event.start_time or 'Belirtilmedi' }}
+                    <time datetime="{{ event.start_time }}">{{ event.start_time | event_datetime }}</time>
                 </p>
                 <p style="margin: 0; color: #475569;">
                     <strong style="display: block; color: #172554; margin-bottom: 4px;">Bitiş Tarih ve Saati</strong>
-                    {{ event.end_time or 'Belirtilmedi' }}
+                    <time datetime="{{ event.end_time }}">{{ event.end_time | event_datetime }}</time>
                 </p>
                 <p style="margin: 0; color: #475569;">
                     <strong style="display: block; color: #172554; margin-bottom: 4px;">Salon Adı</strong>
@@ -101,6 +101,13 @@
                 <form action="{{ url_for('events.publish', event_id=event.id) }}" method="post" style="margin: 0;">
                     <button type="submit" class="btn btn-publish" style="background-color: #10B981; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
                         Yayınla
+                    </button>
+                </form>
+                {% endif %}
+                {% if can_cancel_event | default(false) %}
+                <form action="{{ url_for('events.cancel', event_id=event.id) }}" method="post" style="margin: 0;" onsubmit="return confirm('Bu etkinliği iptal etmek istediğinize emin misiniz? İptal işlemi geri alınamaz.');">
+                    <button type="submit" class="btn btn-cancel-event" style="background-color: #B91C1C; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
+                        Etkinliği İptal Et
                     </button>
                 </form>
                 {% endif %}
