@@ -1,8 +1,49 @@
-from flask import flash, g, jsonify, redirect, render_template, request, session, url_for
+from functools import wraps
+
+from flask import (
+    flash,
+    g,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from app.accounts.security import role_required
 from app.core.db import get_db
 from app.events import bp, services
+
+
+def _events_html_role_required(*roles):
+    """Events HTML GET ekranlarinda rol hatalarini kullanici dostu goster.
+
+    Ortak Accounts role_required aynen kullanilir; JSON ve POST sozlesmesi korunur.
+    """
+
+    def decorator(view):
+        protected_view = role_required(*roles)(view)
+
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            response = protected_view(*args, **kwargs)
+            if request.method == "GET" and _wants_html():
+                normalized = make_response(response)
+                if normalized.status_code in (401, 403) and normalized.is_json:
+                    payload = normalized.get_json(silent=True) or {}
+                    message = payload.get("error", "Bu sayfaya erişim yetkiniz bulunmuyor.")
+                    return render_template(
+                        "events/forbidden.html",
+                        message=message,
+                        error_code=normalized.status_code,
+                    ), normalized.status_code
+            return response
+
+        return wrapped
+
+    return decorator
 
 
 @bp.route("/")
@@ -63,7 +104,7 @@ def _forbidden_unless_approved_organizer(action="oluşturmak"):
 
 # Trailing slash desteği eklendi.
 @bp.route("/create", methods=["GET", "POST"], strict_slashes=False)
-@role_required("organizer")
+@_events_html_role_required("organizer")
 def create():
     """Taslak etkinlik formu (TG-119) ve kaydı (TG-118, TG-121). BR-1.5, BR-2.2, BR-2.3."""
     denied = _forbidden_unless_approved_organizer()
@@ -123,6 +164,14 @@ def event_detail(event_id):
         return jsonify({"error": "Etkinlik bulunamadı."}), 404
 
     if is_html:
+        can_publish_event = (
+            event["status"] == "draft"
+            and user_role == "organizer"
+            and isinstance(user_id, int)
+            and not isinstance(user_id, bool)
+            and event["organizer_id"] == user_id
+            and services.is_approved_organizer(user_id, get_db())
+        )
         # Arayüzdeki buton yalnızca güncel onayı bulunan etkinlik sahibine görünür.
         # Asıl yetki kontrolü yine POST /cancel endpoint'inde yapılır.
         can_cancel_event = (
@@ -140,6 +189,7 @@ def event_detail(event_id):
                 user_role=user_role,
                 current_user_id=user_id,
                 can_cancel_event=can_cancel_event,
+                can_publish_event=can_publish_event,
             ),
             200,
         )
@@ -318,7 +368,7 @@ def create_venue_api():
 
 # Salon oluşturma sayfası: iki adres biçimini de kabul eder.
 @bp.route("/venues/create", methods=["GET", "POST"], strict_slashes=False)
-@role_required("admin")
+@_events_html_role_required("admin")
 def create_venue_ui():
     """Yeni salon oluşturma UI sayfası ve formu."""
     if request.method == "POST":
