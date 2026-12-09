@@ -24,8 +24,9 @@ def negotiation_db(app):
             (ADMIN, "admin"),
         ]:
             db.execute(
-                "INSERT INTO users (id, email, password_hash, role) VALUES (?, ?, 'x', ?)",
-                (uid, f"tg193_{uid}@example.com", role),
+                "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
+                "VALUES (?, ?, 'x', ?, ?)",
+                (uid, f"tg193_{uid}@example.com", role, int(uid == ORGANIZER)),
             )
 
         db.execute(
