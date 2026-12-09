@@ -66,6 +66,10 @@
                         <span class="badge badge-published status-badge status-published" style="background-color: #D1FAE5; color: #065F46; padding: 4px 10px; border-radius: 9999px; font-weight: 600; font-size: 13px; white-space: nowrap;">
                             Yayında
                         </span>
+                        {% elif event.status == 'cancelled' %}
+                        <span class="badge badge-cancelled status-badge status-cancelled" style="background-color: #FEE2E2; color: #991B1B; padding: 4px 10px; border-radius: 9999px; font-weight: 600; font-size: 13px; white-space: nowrap;">
+                            İptal Edildi
+                        </span>
                         {% else %}
                         <span class="badge status-badge" style="background-color: #E2E8F0; color: #475569; padding: 4px 10px; border-radius: 9999px; font-weight: 600; font-size: 13px;">
                             {{ event.status }}
@@ -78,7 +82,7 @@
                     <p style="color: #64748B; margin: 0 0 10px 0; font-size: 14px;"><strong>Tarih:</strong> <time datetime="{{ event.start_time }}">{{ event.start_time | event_datetime }}</time> - <time datetime="{{ event.end_time }}">{{ event.end_time | event_datetime }}</time></p>
                     <p style="color: #64748B; margin: 0 0 10px 0; font-size: 14px;">
                         <strong>Kapasite:</strong> {{ event.capacity }} | 
-                        <strong>Fiyat:</strong> {{ 'Ücretsiz' if event.price == 0 else (event.price ~ ' TL') }}
+                        <strong>Fiyat:</strong> {{ 'Ücretsiz' if event.price == 0 else ('%.0f TL' | format(event.price)) if event.price == (event.price | int) else ('%.2f TL' | format(event.price)) }}
                     </p>
                 </div>
 
@@ -86,7 +90,7 @@
                     <a href="{{ url_for('events.event_detail', event_id=event.id) }}" class="btn btn-detail" style="background-color: #EEF2FF; color: #1E3A8A; text-decoration: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;">
                         Detayları Gör
                     </a>
-                    {% if event.status == 'draft' and user_role == 'organizer' and event.organizer_id == current_user_id %}
+                    {% if event.status == 'draft' and can_create_event and event.organizer_id == current_user_id %}
                     <form action="{{ url_for('events.publish', event_id=event.id) }}" method="post" style="margin: 0;">
                         <button type="submit" class="btn btn-publish" style="background-color: #10B981; color: #FFFFFF; border: none; padding: 8px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px;">
                             Yayınla

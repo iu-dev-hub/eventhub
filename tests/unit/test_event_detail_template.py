@@ -113,6 +113,7 @@ def test_detail_template_shows_publish_form_only_for_draft_owner_organizer(app):
             event=draft_event,
             user_role="organizer",
             current_user_id=10,
+            can_publish_event=True,
         )
 
     assert "Taslak" in html
@@ -200,8 +201,8 @@ def index_seeded(app):
     with app.app_context():
         db = get_db()
         db.execute(
-            "INSERT INTO users (id, email, password_hash, role) "
-            "VALUES (10, 'org10@example.com', 'x', 'organizer')"
+            "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
+            "VALUES (10, 'org10@example.com', 'x', 'organizer', 1)"
         )
         db.execute(
             "INSERT INTO users (id, email, password_hash, role) "
