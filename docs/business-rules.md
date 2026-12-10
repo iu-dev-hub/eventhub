@@ -1,4 +1,4 @@
-# İhtiyaç Dokümanı (Business Rules) — Sürüm 1.1
+# İhtiyaç Dokümanı (Business Rules) — Sürüm 1.4
 
 **EventHub**
 Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
@@ -76,8 +76,9 @@ Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
 - **BR-5.3** Mobil bilet seçiminde etkinlik için tanımlı bilet türleri (ör. Standart,
   VIP veya ücretsiz) ve fiyatları gösterilir; seçilen kategori ve adede göre toplam
   tutar anlık hesaplanır.
-- **BR-5.4** Mobil ödeme onaylandığında bilet kaydı ve benzersiz QR kodu oluşturulur,
-  seçili koltuklar satılmış olarak işaretlenir ve kalan kontenjan güncellenir.
+- **BR-5.4** Mobil ödeme onaylandığında bilet kaydı ve benzersiz QR kodu oluşturulur
+  ve kalan kontenjan güncellenir. (Koltuk seçimi, "Kapsam dışı" bölümündeki koltuk
+  kararına bağlıdır.)
 
 ## Durumlar
 
@@ -103,8 +104,16 @@ Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
 
 ## Kapsam dışı (bu dönem)
 
-Mobil uygulama, gerçek ödeme altyapısı, e-posta veya SMS gönderimi, koltuk numaralı
-salonlar, harita entegrasyonu. Bildirimler yalnızca platform içinde gösterilir.
+Gerçek ödeme altyapısı, e-posta veya SMS gönderimi, koltuk numaralı salonlar,
+harita entegrasyonu. Bildirimler yalnızca platform içinde gösterilir.
+
+> **Kapsama alınanlar (Sürüm 1.3):**
+> - **Mobil uygulama** kapsama alınmıştır (Hafta 3'te kurulan team-mobile). Mobil
+>   uygulama yalnızca sunucunun `/api` uç noktalarını kullanır; iş kuralları sunucuda
+>   uygulanır ve bu dokümandaki kurallar mobil için de aynen geçerlidir.
+> - **Koltuk:** [KARAR: Koltuk numaralı salonlar kapsam dışı kalıyor mu, yoksa
+>   team-payments'ın koltuk seçimi/kilitleme altyapısı kapsama mı alınıyor?
+>   Karar verildikten sonra bu maddeyi yazın.]
 
 ## Değişiklik geçmişi
 
@@ -113,4 +122,5 @@ salonlar, harita entegrasyonu. Bildirimler yalnızca platform içinde gösterili
 | 1.0 | | İlk sürüm | Müşteri açılış toplantısı |
 | 1.1 | 2026-11-06 | BR-1.7, BR-1.8, BR-1.9 eklendi: Detay sayfası, sayfa navigasyonu ve öğrenci doğrulama | team-accounts (Müşteri görüşmesi) |
 | 1.2 | 2026-11-27 | BR-3.1 bilet sınırı ürün ekibi notu doğrultusunda 2 olarak güncellendi | team-mobile / PO onayı (TG-184) |
-| 1.3 | 2026-12-03 | BR-5 Mobil Uygulama (team-mobile) kuralları eklendi | team-mobile / PO onayı (TG-239) |
+| 1.3 | 2026-12-04 | Mobil uygulama kapsama alındı; koltuk kararı eklendi; başlıktaki sürüm numarası düzeltildi | Müşteri (öğretim üyesi) |
+| 1.4 | 2026-12-10 | BR-5 Mobil Uygulama (team-mobile) kuralları eklendi | team-mobile / PO onayı (TG-239) |

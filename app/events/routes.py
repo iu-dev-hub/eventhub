@@ -1,8 +1,49 @@
-from flask import flash, g, jsonify, redirect, render_template, request, session, url_for
+from functools import wraps
+
+from flask import (
+    flash,
+    g,
+    jsonify,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 
 from app.accounts.security import role_required
 from app.core.db import get_db
 from app.events import bp, services
+
+
+def _events_html_role_required(*roles):
+    """Events HTML GET ekranlarinda rol hatalarini kullanici dostu goster.
+
+    Ortak Accounts role_required aynen kullanilir; JSON ve POST sozlesmesi korunur.
+    """
+
+    def decorator(view):
+        protected_view = role_required(*roles)(view)
+
+        @wraps(view)
+        def wrapped(*args, **kwargs):
+            response = protected_view(*args, **kwargs)
+            if request.method == "GET" and _wants_html():
+                normalized = make_response(response)
+                if normalized.status_code in (401, 403) and normalized.is_json:
+                    payload = normalized.get_json(silent=True) or {}
+                    message = payload.get("error", "Bu sayfaya erişim yetkiniz bulunmuyor.")
+                    return render_template(
+                        "events/forbidden.html",
+                        message=message,
+                        error_code=normalized.status_code,
+                    ), normalized.status_code
+            return response
+
+        return wrapped
+
+    return decorator
 
 
 @bp.route("/")
@@ -11,46 +52,63 @@ def index():
     user_role = session.get("user_role")
     db = get_db()
 
-    query = (
-        "SELECT e.id, e.title, e.category, e.venue_id, e.start_time, e.end_time, "
-        "e.capacity, e.price, e.status, e.organizer_id, v.name AS venue_name "
-        "FROM events e "
-        "LEFT JOIN venues v ON e.venue_id = v.id "
+    search_q = request.args.get("q", "").strip()
+    search_category = request.args.get("category", "").strip()
+    search_date = request.args.get("date", "").strip()
+
+    # Kategorileri sadece kullanıcının görebildiği etkinliklerden üret.
+    all_visible_events = services.search_events(db, user_id=user_id, user_role=user_role)
+    search_categories = sorted(
+        {event["category"] for event in all_visible_events if event.get("category")}
     )
 
-    if user_role == "organizer" and user_id:
-        rows = db.execute(
-            f"{query} WHERE e.organizer_id = ? OR e.status = 'published' ORDER BY e.id DESC",
-            (user_id,),
-        ).fetchall()
-    elif user_role == "admin":
-        rows = db.execute(f"{query} ORDER BY e.id DESC").fetchall()
+    if search_q or search_category or search_date:
+        events = services.search_events(
+            db,
+            q=search_q,
+            category=search_category,
+            date=search_date,
+            user_id=user_id,
+            user_role=user_role,
+        )
     else:
-        rows = db.execute(f"{query} WHERE e.status = 'published' ORDER BY e.id DESC").fetchall()
+        events = all_visible_events
 
-    events = [dict(r) for r in rows]
+    can_create_event = user_role == "organizer" and services.is_approved_organizer(user_id, db)
+
     return render_template(
         "events/index.html",
         events=events,
         current_user_id=user_id,
         user_role=user_role,
+        search_q=search_q,
+        search_category=search_category,
+        search_date=search_date,
+        search_categories=search_categories,
+        can_create_event=can_create_event,
     )
 
 
 def _forbidden_unless_approved_organizer(action="oluşturmak"):
-    """BR-1.5: yalnızca rol yetmez, yönetici onayı da gerekir. Yetkisizse 403 döner."""
+    """BR-1.5: Onaysız organizatöre isteğe göre HTML veya JSON 403 döndür."""
     if not services.is_approved_organizer(g.user_id, get_db()):
-        return jsonify(
-            {"error": f"Etkinlik {action} için yönetici onaylı organizatör olmalısınız."}
-        ), 403
+        message = f"Etkinlik {action} için yönetici onaylı organizatör olmalısınız."
+
+        if _wants_html():
+            return render_template("events/forbidden.html", message=message), 403
+
+        return jsonify({"error": message}), 403
+
     return None
 
 
-@bp.route("/create", methods=["GET", "POST"])
-@role_required("organizer")
+# Trailing slash desteği eklendi.
+@bp.route("/create", methods=["GET", "POST"], strict_slashes=False)
+@_events_html_role_required("organizer")
 def create():
     """Taslak etkinlik formu (TG-119) ve kaydı (TG-118, TG-121). BR-1.5, BR-2.2, BR-2.3."""
     denied = _forbidden_unless_approved_organizer()
+
     if denied:
         return denied
 
@@ -78,6 +136,7 @@ def create():
 
         for message in messages:
             flash(message, "error")
+
         return redirect(url_for("events.create"))
 
     return render_template("events/create.html", venues=services.get_all_venues())
@@ -88,27 +147,53 @@ def event_detail(event_id):
     """Etkinlik detayını rol bazlı görünürlük ve içerik pazarlığıyla HTML/JSON döner (TG-193)."""
     user_id = session.get("user_id")
     user_role = session.get("user_role")
+
     event = services.get_event_detail(
         get_db(),
         event_id,
         user_id=user_id,
         user_role=user_role,
     )
+
     is_html = _wants_html()
+
     if event is None:
         if is_html:
             return render_template("events/not_found.html"), 404
+
         return jsonify({"error": "Etkinlik bulunamadı."}), 404
+
     if is_html:
+        can_publish_event = (
+            event["status"] == "draft"
+            and user_role == "organizer"
+            and isinstance(user_id, int)
+            and not isinstance(user_id, bool)
+            and event["organizer_id"] == user_id
+            and services.is_approved_organizer(user_id, get_db())
+        )
+        # Arayüzdeki buton yalnızca güncel onayı bulunan etkinlik sahibine görünür.
+        # Asıl yetki kontrolü yine POST /cancel endpoint'inde yapılır.
+        can_cancel_event = (
+            event["status"] == "published"
+            and user_role == "organizer"
+            and isinstance(user_id, int)
+            and not isinstance(user_id, bool)
+            and event["organizer_id"] == user_id
+            and services.is_approved_organizer(user_id, get_db())
+        )
         return (
             render_template(
                 "events/detail.html",
                 event=event,
                 user_role=user_role,
                 current_user_id=user_id,
+                can_cancel_event=can_cancel_event,
+                can_publish_event=can_publish_event,
             ),
             200,
         )
+
     return jsonify(event), 200
 
 
@@ -116,16 +201,24 @@ def _wants_html():
     """İsteğin HTML yanıtı mı yoksa JSON yanıtı mı tercih ettiğini belirler."""
     if not request.headers.get("Accept", "").strip():
         return False
+
     accept = request.accept_mimetypes
-    html_q = max(accept.quality("text/html"), accept.quality("application/xhtml+xml"))
+    html_q = max(
+        accept.quality("text/html"),
+        accept.quality("application/xhtml+xml"),
+    )
     json_q = accept.quality("application/json")
+
     if html_q <= 0:
         return False
+
     if html_q != json_q:
         return html_q > json_q
-    # Eşit q değerinde (örn. "text/html,*/*") medya türü özgüllüğünü Werkzeug belirler;
-    # aynı özgüllükte JSON ilk sırada olduğu için varsayılan JSON kalır.
+
+    # Eşit q değerinde medya türü özgüllüğünü Werkzeug belirler.
+    # Aynı özgüllükte JSON ilk sırada olduğu için varsayılan JSON kalır.
     best = accept.best_match(["application/json", "text/html", "application/xhtml+xml"])
+
     return best in ("text/html", "application/xhtml+xml")
 
 
@@ -135,12 +228,14 @@ def publish(event_id):
     """Taslak etkinliği yayınlar (TG-174, PB-04; BR-1.5, BR-2.2, BR-2.3, BR-2.4)."""
     is_html = _wants_html()
     db = get_db()
+
     try:
         ok, event, errors = services.publish_event(db, event_id, g.user_id)
     except services.EventPermissionError as exc:
         if is_html:
             flash(str(exc), "error")
             return redirect(url_for("events.index"))
+
         return jsonify({"error": str(exc)}), 403
 
     if not ok:
@@ -148,7 +243,9 @@ def publish(event_id):
             if is_html:
                 flash(errors[0], "error")
                 return redirect(url_for("events.index"))
+
             return jsonify({"error": errors[0], "errors": errors}), 404
+
         status_code = (
             409
             if any(
@@ -160,46 +257,118 @@ def publish(event_id):
             )
             else 400
         )
+
         if is_html:
             for err in errors:
                 flash(err, "error")
+
             return redirect(
                 url_for("events.event_detail", event_id=event_id)
                 if services.get_event(db, event_id)
                 else url_for("events.index")
             )
+
         return jsonify({"error": errors[0], "errors": errors}), status_code
 
     msg = f"Etkinlik başarıyla yayınlandı. (Etkinlik No: {event['id']})"
+
     flash(msg, "success")
+
     if is_html:
         return redirect(url_for("events.index"))
+
     return jsonify({"message": msg, "event": event}), 200
 
 
-@bp.route("/venues", methods=["GET"])
+# BR-2.7: Etkinlik iptal endpoint'i. Şema desteği yoksa servis güvenli şekilde reddeder.
+@bp.route("/<int:event_id>/cancel", methods=["POST"])
+@role_required("organizer")
+def cancel(event_id):
+    """Yalnızca onaylı etkinlik sahibi iptal edebilir; bilet kayıtları korunur."""
+    from app.events.cancellation import cancel_event
+
+    is_html = _wants_html()
+    try:
+        ok, event, errors = cancel_event(get_db(), event_id, g.user_id)
+    except services.EventPermissionError as exc:
+        if is_html:
+            flash(str(exc), "error")
+            return redirect(url_for("events.index"))
+        return jsonify({"error": str(exc)}), 403
+
+    if not ok:
+        message = errors[0]
+        if message == "Etkinlik bulunamadı.":
+            status = 404
+        elif "şema" in message.lower() or "veritabanı hatası" in message.lower():
+            status = 503
+        elif "zaten iptal" in message.lower() or "yalnızca yayınlanmış" in message.lower():
+            status = 409
+        else:
+            status = 400
+        if is_html:
+            flash(message, "error")
+            return redirect(url_for("events.index"))
+        return jsonify({"error": message, "errors": errors}), status
+
+    message = f"Etkinlik iptal edildi. (Etkinlik No: {event['id']})"
+    if is_html:
+        flash(message, "success")
+        return redirect(url_for("events.index"))
+    return jsonify({"message": message, "event": event}), 200
+
+
+# Salon listeleme: /events/venues ve /events/venues/ desteklenir.
+@bp.route("/venues", methods=["GET"], strict_slashes=False)
 def venues_list_ui():
-    """Kayıtlı salonların listelendiği UI sayfası."""
+    """Salonları listele; ekleme butonunu yalnızca gerçek admine göster."""
     venues_list = services.get_all_venues()
-    return render_template("events/venues.html", venues=venues_list)
+    user_id = session.get("user_id")
+    db = get_db()
+
+    can_create_venue = (
+        session.get("user_role") == "admin"
+        and isinstance(user_id, int)
+        and not isinstance(user_id, bool)
+        and db.execute(
+            "SELECT 1 FROM users WHERE id = ? AND role = 'admin'",
+            (user_id,),
+        ).fetchone()
+        is not None
+    )
+
+    return render_template(
+        "events/venues.html",
+        venues=venues_list,
+        can_create_venue=can_create_venue,
+    )
 
 
-@bp.route("/venues", methods=["POST"])
+# Salon API: GET ve POST rotalarının slash davranışı uyumlu.
+@bp.route("/venues", methods=["POST"], strict_slashes=False)
 @role_required("admin")
 def create_venue_api():
     """Emircan'ın geliştirdiği salon oluşturma API'si (BR-2.1). Yalnızca admin."""
     data = request.get_json(silent=True) or request.form
+
     ok, venue, errors = services.create_venue(
-        get_db(), data.get("name"), data.get("address"), data.get("capacity")
+        get_db(),
+        data.get("name"),
+        data.get("address"),
+        data.get("capacity"),
     )
+
     if ok:
         return jsonify(venue), 201
+
     status = 409 if errors == ["Bu isimde bir salon zaten mevcut."] else 400
+
     return jsonify({"error": errors[0], "errors": errors}), status
 
 
-@bp.route("/venues/create", methods=["GET", "POST"])
-@role_required("admin")
+# Salon oluşturma sayfası: iki adres biçimini de kabul eder.
+@bp.route("/venues/create", methods=["GET", "POST"], strict_slashes=False)
+@_events_html_role_required("admin")
 def create_venue_ui():
     """Yeni salon oluşturma UI sayfası ve formu."""
     if request.method == "POST":
@@ -208,27 +377,41 @@ def create_venue_ui():
         capacity = request.form.get("capacity", "")
 
         if not name or not address or not capacity:
-            flash("Lütfen salon adı, adresi ve kapasitesi alanlarını eksiksiz doldurun.", "error")
+            flash(
+                "Lütfen salon adı, adresi ve kapasitesi alanlarını eksiksiz doldurun.",
+                "error",
+            )
             return redirect(url_for("events.create_venue_ui"))
 
         try:
             capacity_val = int(capacity)
+
             if capacity_val < 1:
                 raise ValueError
+
         except ValueError:
-            # Emircan'ın isteğine göre hata mesajı güncellendi
-            flash("Kapasite en az 1 olan geçerli bir tam sayı olmalıdır.", "error")
+            # Emircan'ın isteğine göre hata mesajı güncellendi.
+            flash(
+                "Kapasite en az 1 olan geçerli bir tam sayı olmalıdır.",
+                "error",
+            )
             return redirect(url_for("events.create_venue_ui"))
 
-        ok, venue_or_error, errors = services.create_venue(get_db(), name, address, capacity_val)
+        ok, venue_or_error, errors = services.create_venue(
+            get_db(),
+            name,
+            address,
+            capacity_val,
+        )
 
         if ok:
             flash("Salon başarıyla kaydedildi.", "success")
             return redirect(url_for("events.venues_list_ui"))
-        else:
-            # Hata mesajını göster
-            error_msg = errors[0] if errors else "Bir hata oluştu."
-            flash(error_msg, "error")
-            return redirect(url_for("events.create_venue_ui"))
+
+        # Hata mesajını göster.
+        error_msg = errors[0] if errors else "Bir hata oluştu."
+        flash(error_msg, "error")
+
+        return redirect(url_for("events.create_venue_ui"))
 
     return render_template("events/create_venue.html")

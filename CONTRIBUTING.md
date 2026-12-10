@@ -47,11 +47,16 @@ Dosyaları GitHub'a yükleyin (ilgili PR'a yorum olarak veya "Hata Ekleri"
 | Veritabanı tablo ve sütunu | İngilizce | `snake_case`, tablo çoğul | `events.starts_at` |
 | URL | İngilizce | `kebab-case` | `/payments/` |
 | Belge dosyası | İngilizce | `kebab-case.md` | `docs/business-rules.md` |
+| Test dosyası | İngilizce | `test_<modül>_<konu>.py` | `tests/unit/test_tickets_waitlist.py` |
 | Test fonksiyonu | İngilizce | `test_<ne>_<koşul>` | `test_purchase_fails_when_event_is_full` |
 | **Kullanıcı arayüzü metni** | **Türkçe** | | "Kontenjan dolu." |
 | Kod içi yorum, belge içeriği | Türkçe | | |
 
 Python adlandırması PEP 8'e uyar; `ruff` bunun bir kısmını otomatik kontrol eder.
+
+Test dosyasının adı modülün adıyla başlamalıdır (`accounts`, `events`, `tickets`, `payments`,
+`mobile`, `api`). CODEOWNERS testin sahibini bu addan bulur; modül adıyla başlamayan yeni bir
+test dosyası varsayılan olarak Scrum Master'ların onayına düşer.
 Türkçe karşılıklar için [docs/glossary.md](docs/glossary.md) dosyasına bakın.
 
 ### Taiga numarası
