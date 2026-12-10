@@ -393,6 +393,100 @@ def test_logout_clears_session(client, app):
     assert client.get("/accounts/me").status_code == 401
 
 
+@pytest.mark.parametrize(
+    ("accept", "payload_type", "expected_status"),
+    [
+        ("text/html", "data", 303),
+        ("text/html", "json", 303),
+        ("application/json", "json", 200),
+        ("application/json", "data", 200),
+        (None, "data", 200),
+        ("*/*", "data", 200),
+        ("", "data", 200),
+        ("text/html;q=0.9,application/json;q=0.5", "data", 303),
+        ("text/html;q=0.5,application/json;q=0.9", "data", 200),
+        ("text/html,application/json", "data", 200),
+        ("text/html;q=0,application/json;q=1", "data", 200),
+        ("text/html;q=0,application/json;q=0", "data", 200),
+        ("application/xml", "data", 200),
+    ],
+)
+def test_logout_negotiates_response_and_clears_entire_session(
+    client, accept, payload_type, expected_status
+):
+    """TG-301: Accept yanıtı belirler; gövde türünden bağımsız olarak oturum temizlenir."""
+    with client.session_transaction() as sess:
+        sess.update(
+            user_id=123,
+            user_email="logout@example.com",
+            user_role="participant",
+            user_name="Logout Test",
+            csrf_token="logout-test-token",
+        )
+        sess.permanent = True
+
+    headers = {} if accept is None else {"Accept": accept}
+    response = client.post("/accounts/logout", headers=headers, **{payload_type: {}})
+
+    assert response.status_code == expected_status
+    if expected_status == 303:
+        assert response.headers["Location"] == "/accounts/login"
+        destination = client.get(response.headers["Location"])
+        assert destination.status_code == 200
+        assert destination.mimetype == "text/html"
+        assert 'action="/accounts/login"' in destination.get_data(as_text=True)
+    else:
+        assert response.mimetype == "application/json"
+        assert response.get_json() == {"message": "Oturum başarıyla kapatıldı."}
+        assert "Location" not in response.headers
+
+    with client.session_transaction() as sess:
+        assert dict(sess) == {}
+    assert client.get("/accounts/me").status_code == 401
+
+
+def test_logout_get_preserves_session(client):
+    """TG-301: GET yalnızca onay ekranını sunar; oturumdaki bilgileri korur."""
+    expected_session = {"user_id": 123, "user_role": "participant", "csrf_token": "keep-token"}
+    with client.session_transaction() as sess:
+        sess.update(expected_session)
+
+    response = client.get("/accounts/logout", headers={"Accept": "text/html"})
+
+    assert response.status_code == 200
+    assert response.mimetype == "text/html"
+    assert 'action="/accounts/logout"' in response.get_data(as_text=True)
+    with client.session_transaction() as sess:
+        assert dict(sess) == expected_session
+
+
+@pytest.mark.parametrize(
+    ("accept", "expected_status"), [("text/html", 303), ("application/json", 200)]
+)
+def test_logout_without_session_is_repeatable(client, accept, expected_status):
+    """TG-301: Oturumsuz ve yinelenen POST güvenle aynı yanıtı döndürür."""
+    for _ in range(2):
+        response = client.post("/accounts/logout", headers={"Accept": accept})
+        assert response.status_code == expected_status
+        if expected_status == 303:
+            assert response.headers["Location"] == "/accounts/login"
+        else:
+            assert response.get_json() == {"message": "Oturum başarıyla kapatıldı."}
+        with client.session_transaction() as sess:
+            assert dict(sess) == {}
+        assert client.get("/accounts/me").status_code == 401
+
+    if expected_status == 303:
+        followed = client.post(
+            "/accounts/logout", headers={"Accept": accept}, follow_redirects=True
+        )
+        assert [response.status_code for response in followed.history] == [303]
+        assert followed.request.path == "/accounts/login"
+        assert followed.request.method == "GET"
+        assert followed.status_code == 200
+        assert followed.mimetype == "text/html"
+
+
 def test_me_without_session_returns_401(client):
     """TG-51: Giriş yapılmadan /accounts/me çağrıldığında 401 dönmelidir."""
     response = client.get("/accounts/me")
