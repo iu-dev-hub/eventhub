@@ -158,3 +158,23 @@ def test_sales_closed_one_hour_before_event(app):
         with pytest.raises(ValueError) as exc:
             services.validate_sales_open(99)
         assert "1 saat" in str(exc.value) or "kapanmıştır" in str(exc.value)
+
+def test_validate_and_use_ticket_success_and_reuse(app):
+    with app.app_context():
+        db = get_db()
+        _seed_event(db, 50)
+        # paid bilet oluştur
+        db.execute(
+            "INSERT INTO tickets (event_id, user_id, status, qr_code, created_at) "
+            "VALUES (50, 1, 'paid', 'TEST-QR-123', datetime('now'))"
+        )
+        db.commit()
+
+        # İlk kullanım başarılı
+        result = services.validate_and_use_ticket("TEST-QR-123")
+        assert result["status"] == "used"
+
+        # İkinci kullanım engellenmeli
+        with pytest.raises(ValueError) as exc:
+            services.validate_and_use_ticket("TEST-QR-123")
+        assert "kullanılmış" in str(exc.value).lower()

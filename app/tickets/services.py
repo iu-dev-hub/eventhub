@@ -231,3 +231,42 @@ def validate_sales_open(event_id: int) -> None:
     time_left = start_dt - now
     if time_left < timedelta(minutes=SALES_CLOSE_MINUTES):
         raise ValueError("Bilet satışları etkinlik başlangıcından 1 saat önce kapanmıştır.")
+
+def validate_and_use_ticket(qr_code: str) -> dict:
+    """QR kod ile bileti doğrular ve giriş kaydı oluşturur (BR-3.6, 3.7).
+
+    Başarılıysa bilet bilgilerini döner, aksi halde ValueError fırlatır.
+    Daha önce kullanılmış veya geçersiz biletleri engeller.
+    """
+    db = get_db()
+    ticket = db.execute(
+        """
+        SELECT id, event_id, user_id, status, qr_code
+        FROM tickets
+        WHERE qr_code = ?
+        """,
+        (qr_code,),
+    ).fetchone()
+
+    if not ticket:
+        raise ValueError("Geçersiz QR kod. Bilet bulunamadı.")
+
+    if ticket["status"] == "used":
+        raise ValueError("Bu bilet daha önce kullanılmış.")
+
+    if ticket["status"] != "paid":
+        raise ValueError("Bilet geçerli değil veya ödenmemiş.")
+
+    # Giriş kaydı: status'u used yap
+    db.execute(
+        "UPDATE tickets SET status = 'used' WHERE id = ?",
+        (ticket["id"],),
+    )
+    db.commit()
+
+    return {
+        "ticket_id": ticket["id"],
+        "event_id": ticket["event_id"],
+        "user_id": ticket["user_id"],
+        "status": "used",
+    }
