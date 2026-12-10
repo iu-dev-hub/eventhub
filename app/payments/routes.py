@@ -1,7 +1,7 @@
 """Koltuk kilitleme ve ödeme uç noktaları."""
 import sqlite3
 
-from flask import current_app, jsonify, render_template, request, session
+from flask import current_app, jsonify, redirect, render_template, request, session, url_for
 
 from app.payments import bp, services
 
@@ -135,8 +135,61 @@ def handle_database_error(error):
     }), 500
 
 
+def _parse_selected_seats(args, sess) -> list[str]:
+    """İstek parametrelerinden veya oturumdan seçili koltuk listesini çıkarır."""
+    raw_values = args.getlist("seats")
+    parsed: list[str] = []
+    seen: set[str] = set()
+    for item in raw_values:
+        for part in str(item).split(","):
+            code = part.strip()
+            if code and code not in seen:
+                seen.add(code)
+                parsed.append(code)
+
+    if parsed:
+        return parsed
+
+    session_seats = sess.get("selected_seats")
+    if isinstance(session_seats, list):
+        for item in session_seats:
+            code = str(item).strip()
+            if code and code not in seen:
+                seen.add(code)
+                parsed.append(code)
+    return parsed
+
+
+def _build_payment_context():
+    """Ödeme sayfası şablonu için sipariş özeti bağlamını oluşturur."""
+    seats = _parse_selected_seats(request.args, session)
+    event_id = request.args.get("event_id", type=int) or session.get("selected_event_id")
+    event_title = request.args.get("event_title")
+    event_datetime = request.args.get("event_date") or request.args.get("event_datetime")
+    seat_price = request.args.get("price", type=float)
+    summary = services.build_order_summary(
+        seats=seats,
+        event_id=event_id or services.DEFAULT_EVENT_ID,
+        event_title=event_title,
+        event_datetime=event_datetime,
+        seat_price=seat_price,
+    )
+    return seats, summary
+
+
+@bp.get("/odeme")
+@bp.get("/odeme/")
+def odeme_page():
+    """Türkçe /odeme rotası; koltuk seçilmediyse koltuk seçim ekranına yönlendirir."""
+    seats, summary = _build_payment_context()
+    if not seats:
+        return redirect(url_for("tickets.index"))
+    return render_template("payments/index.html", summary=summary, is_odeme_route=True)
+
+
 @bp.get("/payments/")
 def payment_page():
     """Ödeme sayfası (arayüz)."""
-    return render_template("payments/index.html")
+    _, summary = _build_payment_context()
+    return render_template("payments/index.html", summary=summary, is_odeme_route=False)
 
