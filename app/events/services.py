@@ -1,6 +1,6 @@
 import math
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from app.accounts import services as accounts_services
 
@@ -343,8 +343,8 @@ def list_events_by_organizer(db, organizer_id):
     return [dict(r) for r in rows]
 
 
-def _validate_event_for_publishing(db, event):
-    """TG-173: Yayınlamadan önce BR-2.2, BR-2.3 ve BR-2.4 kurallarını doğrular.
+def _validate_event_for_publishing(db, event, *, now=None):
+    """TG-173/TG-306: Yayınlama öncesi BR-2.2, BR-2.3, BR-2.4 ve BR-2.5 kontrolleri.
 
     Geçerli sonuç boş hata listesidir. Bu fonksiyon veritabanını değiştirmez.
     """
@@ -399,6 +399,24 @@ def _validate_event_for_publishing(db, event):
 
     if errors:
         return errors
+
+    # BR-2.5: Etkinlik en az 60 dakika önceden yayınlanmış olmalı.
+    # Formdan gelen saat dilimsiz tarihler Türkiye yerel saati olarak kabul edilir.
+    # Saat dilimi içeren tarihler karşılaştırmadan önce İstanbul saatine çevrilir.
+    istanbul_tz = timezone(timedelta(hours=3))
+    start_local = (
+        start.replace(tzinfo=istanbul_tz)
+        if start.tzinfo is None or start.utcoffset() is None
+        else start.astimezone(istanbul_tz)
+    )
+    current_time = now if now is not None else datetime.now(istanbul_tz)
+    current_local = (
+        current_time.replace(tzinfo=istanbul_tz)
+        if current_time.tzinfo is None or current_time.utcoffset() is None
+        else current_time.astimezone(istanbul_tz)
+    )
+    if start_local < current_local + timedelta(hours=1):
+        return ["Etkinlik başlangıcına en az 1 saat kala yayınlama yapılabilir."]
 
     # BR-2.4: Başka bir yayınlanmış etkinlikle salon ve zaman çakışması olmamalı.
     published_events = db.execute(
