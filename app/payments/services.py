@@ -425,6 +425,92 @@ def _export_log(db):
     LOG_FILE.write_text(json.dumps(logs, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _format_event_datetime(value) -> str:
+    """ISO tarih metnini arayüz için gg.aa.yyyy ss:dd biçimine çevirir."""
+    if value is None or str(value).strip() == "":
+        return "Belirtilmedi"
+    try:
+        return datetime.fromisoformat(str(value)).strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return str(value)
+
+
+def format_tl(amount: float) -> str:
+    """Tutarı TL biçiminde metne çevirir."""
+    numeric = float(amount)
+    if numeric.is_integer():
+        return f"{int(numeric)} TL"
+    return f"{numeric:.2f} TL"
+
+
+def build_order_summary(
+    seats,
+    event_id=DEFAULT_EVENT_ID,
+    event_title=None,
+    event_datetime=None,
+    seat_price=None,
+):
+    """Ödeme sayfası sipariş özeti için etkinlik ve tutar bilgilerini hazırlar."""
+    clean_seats = [str(s).strip() for s in (seats or []) if str(s).strip()]
+    resolved_event_id = (
+        event_id
+        if isinstance(event_id, int) and not isinstance(event_id, bool) and event_id > 0
+        else DEFAULT_EVENT_ID
+    )
+
+    db = get_db()
+    row = db.execute(
+        "SELECT id, title, start_time, price FROM events WHERE id = ?",
+        (resolved_event_id,),
+    ).fetchone()
+
+    default_price = 150.0
+    if row is not None:
+        db_title = row["title"] or "EventHub Etkinliği"
+        db_datetime = _format_event_datetime(row["start_time"])
+        db_price = (
+            float(row["price"])
+            if row["price"] is not None and float(row["price"]) > 0
+            else default_price
+        )
+    else:
+        db_title = "EventHub Etkinliği"
+        db_datetime = "Belirtilmedi"
+        db_price = default_price
+
+    resolved_title = (
+        str(event_title).strip()
+        if event_title and str(event_title).strip()
+        else db_title
+    )
+    resolved_datetime = (
+        str(event_datetime).strip()
+        if event_datetime and str(event_datetime).strip()
+        else db_datetime
+    )
+
+    if seat_price is not None:
+        try:
+            parsed_price = float(seat_price)
+            resolved_price = parsed_price if parsed_price > 0 else db_price
+        except (TypeError, ValueError):
+            resolved_price = db_price
+    else:
+        resolved_price = db_price
+
+    total_amount = round(len(clean_seats) * resolved_price, 2)
+    return {
+        "event_id": resolved_event_id,
+        "event_title": resolved_title,
+        "event_datetime": resolved_datetime,
+        "seats": clean_seats,
+        "seat_price": resolved_price,
+        "seat_price_display": format_tl(resolved_price),
+        "total_amount": total_amount,
+        "total_amount_display": format_tl(total_amount),
+    }
+
+
 def get_user_tickets(user_id: int):
     """Kullanıcının satın aldığı ve rezerve ettiği tüm biletleri döner."""
     db = get_db()
