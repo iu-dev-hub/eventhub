@@ -57,64 +57,64 @@ def _setup_db(app):
         # 1: ORGANIZER taslak etkinlik
         db.execute(
             f"INSERT INTO events ({cols}) VALUES "
-            "(1, 'Caz Festivali', 'Konser', 1, '2026-12-01T20:00', "
-            "'2026-12-01T23:00', 50, 100.0, 'draft', ?)",
+            "(1, 'Caz Festivali', 'Konser', 1, '2027-12-01T20:00', "
+            "'2027-12-01T23:00', 50, 100.0, 'draft', ?)",
             (ORGANIZER,),
         )
 
         # 2: ORGANIZER yayınlanmış etkinlik
         db.execute(
             f"INSERT INTO events ({cols}) VALUES "
-            "(2, 'Tiyatro Gecesi', 'Tiyatro', 1, '2026-12-02T19:00', "
-            "'2026-12-02T21:00', 60, 50.0, 'published', ?)",
+            "(2, 'Tiyatro Gecesi', 'Tiyatro', 1, '2027-12-02T19:00', "
+            "'2027-12-02T21:00', 60, 50.0, 'published', ?)",
             (ORGANIZER,),
         )
 
         # 3: ORGANIZER kapasite aşan taslak (Kapasite 50, Salon 2 kapasitesi 20)
         db.execute(
             f"INSERT INTO events ({cols}) VALUES "
-            "(3, 'Aşırı Kapasiteli Standup', 'Komedi', 2, '2026-12-03T19:00', "
-            "'2026-12-03T21:00', 50, 0, 'draft', ?)",
+            "(3, 'Aşırı Kapasiteli Standup', 'Komedi', 2, '2027-12-03T19:00', "
+            "'2027-12-03T21:00', 50, 0, 'draft', ?)",
             (ORGANIZER,),
         )
 
         # 4: ORGANIZER eksik alanlı taslak (Başlık boş)
         db.execute(
             f"INSERT INTO events ({cols}) VALUES "
-            "(4, '', 'Seminer', 1, '2026-12-04T10:00', "
-            "'2026-12-04T12:00', 30, 0, 'draft', ?)",
+            "(4, '', 'Seminer', 1, '2027-12-04T10:00', "
+            "'2027-12-04T12:00', 30, 0, 'draft', ?)",
             (ORGANIZER,),
         )
 
-        # 5: OTHER_ORGANIZER yayınlanmış etkinlik (Salon 1, 2026-12-05 14:00 - 17:00)
+        # 5: OTHER_ORGANIZER yayınlanmış etkinlik (Salon 1, 2027-12-05 14:00 - 17:00)
         db.execute(
             f"INSERT INTO events ({cols}) VALUES "
-            "(5, 'Mevcut Seminer', 'Eğitim', 1, '2026-12-05T14:00', "
-            "'2026-12-05T17:00', 40, 0, 'published', ?)",
+            "(5, 'Mevcut Seminer', 'Eğitim', 1, '2027-12-05T14:00', "
+            "'2027-12-05T17:00', 40, 0, 'published', ?)",
             (OTHER_ORGANIZER,),
         )
 
         # 6: ORGANIZER zaman çakışan taslak (5 ile çakışır: Salon 1, 15:00 - 18:00)
         db.execute(
             f"INSERT INTO events ({cols}) VALUES "
-            "(6, 'Çakışan Atölye', 'Eğitim', 1, '2026-12-05T15:00', "
-            "'2026-12-05T18:00', 30, 0, 'draft', ?)",
+            "(6, 'Çakışan Atölye', 'Eğitim', 1, '2027-12-05T15:00', "
+            "'2027-12-05T18:00', 30, 0, 'draft', ?)",
             (ORGANIZER,),
         )
 
         # 7: UNAPPROVED taslak etkinlik
         db.execute(
             f"INSERT INTO events ({cols}) VALUES "
-            "(7, 'Onaysız Taslak', 'Diğer', 1, '2026-12-06T10:00', "
-            "'2026-12-06T12:00', 20, 0, 'draft', ?)",
+            "(7, 'Onaysız Taslak', 'Diğer', 1, '2027-12-06T10:00', "
+            "'2027-12-06T12:00', 20, 0, 'draft', ?)",
             (UNAPPROVED,),
         )
 
         # 8: OTHER_ORGANIZER taslak etkinlik
         db.execute(
             f"INSERT INTO events ({cols}) VALUES "
-            "(8, 'Gizli Diğer Taslak', 'Eğitim', 2, '2026-12-07T10:00', "
-            "'2026-12-07T12:00', 15, 0, 'draft', ?)",
+            "(8, 'Gizli Diğer Taslak', 'Eğitim', 2, '2027-12-07T10:00', "
+            "'2027-12-07T12:00', 15, 0, 'draft', ?)",
             (OTHER_ORGANIZER,),
         )
 
@@ -303,8 +303,8 @@ def test_full_lifecycle_create_draft_then_publish_updates_visibility_for_all_rol
             "title": "TG-176 Kabul Testi Semineri",
             "category": "Eğitim",
             "venue_id": "1",
-            "start_time": "2026-12-10T10:00",
-            "end_time": "2026-12-10T12:00",
+            "start_time": "2027-12-10T10:00",
+            "end_time": "2027-12-10T12:00",
             "capacity": "100",
             "price": "0",
         },
