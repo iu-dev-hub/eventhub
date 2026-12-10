@@ -393,6 +393,100 @@ def test_logout_clears_session(client, app):
     assert client.get("/accounts/me").status_code == 401
 
 
+@pytest.mark.parametrize(
+    ("accept", "payload_type", "expected_status"),
+    [
+        ("text/html", "data", 303),
+        ("text/html", "json", 303),
+        ("application/json", "json", 200),
+        ("application/json", "data", 200),
+        (None, "data", 200),
+        ("*/*", "data", 200),
+        ("", "data", 200),
+        ("text/html;q=0.9,application/json;q=0.5", "data", 303),
+        ("text/html;q=0.5,application/json;q=0.9", "data", 200),
+        ("text/html,application/json", "data", 200),
+        ("text/html;q=0,application/json;q=1", "data", 200),
+        ("text/html;q=0,application/json;q=0", "data", 200),
+        ("application/xml", "data", 200),
+    ],
+)
+def test_logout_negotiates_response_and_clears_entire_session(
+    client, accept, payload_type, expected_status
+):
+    """TG-301: Accept yanıtı belirler; gövde türünden bağımsız olarak oturum temizlenir."""
+    with client.session_transaction() as sess:
+        sess.update(
+            user_id=123,
+            user_email="logout@example.com",
+            user_role="participant",
+            user_name="Logout Test",
+            csrf_token="logout-test-token",
+        )
+        sess.permanent = True
+
+    headers = {} if accept is None else {"Accept": accept}
+    response = client.post("/accounts/logout", headers=headers, **{payload_type: {}})
+
+    assert response.status_code == expected_status
+    if expected_status == 303:
+        assert response.headers["Location"] == "/accounts/login"
+        destination = client.get(response.headers["Location"])
+        assert destination.status_code == 200
+        assert destination.mimetype == "text/html"
+        assert 'action="/accounts/login"' in destination.get_data(as_text=True)
+    else:
+        assert response.mimetype == "application/json"
+        assert response.get_json() == {"message": "Oturum başarıyla kapatıldı."}
+        assert "Location" not in response.headers
+
+    with client.session_transaction() as sess:
+        assert dict(sess) == {}
+    assert client.get("/accounts/me").status_code == 401
+
+
+def test_logout_get_preserves_session(client):
+    """TG-301: GET yalnızca onay ekranını sunar; oturumdaki bilgileri korur."""
+    expected_session = {"user_id": 123, "user_role": "participant", "csrf_token": "keep-token"}
+    with client.session_transaction() as sess:
+        sess.update(expected_session)
+
+    response = client.get("/accounts/logout", headers={"Accept": "text/html"})
+
+    assert response.status_code == 200
+    assert response.mimetype == "text/html"
+    assert 'action="/accounts/logout"' in response.get_data(as_text=True)
+    with client.session_transaction() as sess:
+        assert dict(sess) == expected_session
+
+
+@pytest.mark.parametrize(
+    ("accept", "expected_status"), [("text/html", 303), ("application/json", 200)]
+)
+def test_logout_without_session_is_repeatable(client, accept, expected_status):
+    """TG-301: Oturumsuz ve yinelenen POST güvenle aynı yanıtı döndürür."""
+    for _ in range(2):
+        response = client.post("/accounts/logout", headers={"Accept": accept})
+        assert response.status_code == expected_status
+        if expected_status == 303:
+            assert response.headers["Location"] == "/accounts/login"
+        else:
+            assert response.get_json() == {"message": "Oturum başarıyla kapatıldı."}
+        with client.session_transaction() as sess:
+            assert dict(sess) == {}
+        assert client.get("/accounts/me").status_code == 401
+
+    if expected_status == 303:
+        followed = client.post(
+            "/accounts/logout", headers={"Accept": accept}, follow_redirects=True
+        )
+        assert [response.status_code for response in followed.history] == [303]
+        assert followed.request.path == "/accounts/login"
+        assert followed.request.method == "GET"
+        assert followed.status_code == 200
+        assert followed.mimetype == "text/html"
+
+
 def test_me_without_session_returns_401(client):
     """TG-51: Giriş yapılmadan /accounts/me çağrıldığında 401 dönmelidir."""
     response = client.get("/accounts/me")
@@ -1102,7 +1196,6 @@ def test_profile_edit_value_error_returns_400(client, monkeypatch):
     assert "Servis seviyesi profil güncelleme hatası" in res.get_json()["error"]
 
 
-
 def test_routes_json_negotiation(client):
     """TG-71, TG-72, TG-74, TG-77: JSON Accept başlığı gönderildiğinde JSON dönmelidir."""
     client.post(
@@ -1254,7 +1347,6 @@ def test_preferences_invalid_error_handling(client, monkeypatch):
     res = client.post("/accounts/preferences", json={"notify_email": True})
     assert res.status_code == 400
     assert "Simüle edilen hata" in res.get_json()["error"]
-
 
 
 @pytest.mark.parametrize("payload_type", ["json", "data"])
@@ -1410,15 +1502,20 @@ def test_approved_organizer_moves_between_admin_lists(organizer_admin_client):
     assert "pending@example.com" in approved
 
 
-@pytest.mark.parametrize("role,user_id,status", [(None, None, 401), ("organizer", 2, 403),
-                                                ("participant", 3, 403)])
-@pytest.mark.parametrize("method,path", [
-    ("get", "/accounts/admin/organizers"),
-    ("post", "/accounts/admin/organizers/2/approve"),
-    ("post", "/accounts/admin/organizers/4/revoke"),
-])
-def test_approval_routes_require_admin(client, organizer_approval_data, role, user_id, status,
-                                       method, path):
+@pytest.mark.parametrize(
+    "role,user_id,status", [(None, None, 401), ("organizer", 2, 403), ("participant", 3, 403)]
+)
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("get", "/accounts/admin/organizers"),
+        ("post", "/accounts/admin/organizers/2/approve"),
+        ("post", "/accounts/admin/organizers/4/revoke"),
+    ],
+)
+def test_approval_routes_require_admin(
+    client, organizer_approval_data, role, user_id, status, method, path
+):
     if role:
         with client.session_transaction() as session:
             session["user_id"] = user_id
@@ -1454,13 +1551,15 @@ def test_approval_rejects_bad_csrf(organizer_admin_client, app, token, action, u
     organizer_form_token(organizer_admin_client)
     response = organizer_admin_client.post(
         f"/accounts/admin/organizers/{user_id}/{action}",
-        data={} if token is None else {"csrf_token": token}
+        data={} if token is None else {"csrf_token": token},
     )
     assert response.status_code == 403
     with app.app_context():
-        row = get_db().execute(
-            "SELECT organizer_approved FROM users WHERE id=?", (user_id,)
-        ).fetchone()
+        row = (
+            get_db()
+            .execute("SELECT organizer_approved FROM users WHERE id=?", (user_id,))
+            .fetchone()
+        )
         assert row[0] == approval
 
 
@@ -1468,13 +1567,19 @@ def test_approval_rejects_bad_csrf(organizer_admin_client, app, token, action, u
 def test_approval_rejects_token_from_another_session(organizer_admin_client, app, action, user_id):
     token = organizer_form_token(organizer_admin_client)
     other = app.test_client()
-    assert other.post(
-        "/accounts/login", json={"email": "admin@example.com", "password": "Password123"}
-    ).status_code == 200
+    assert (
+        other.post(
+            "/accounts/login", json={"email": "admin@example.com", "password": "Password123"}
+        ).status_code
+        == 200
+    )
     organizer_form_token(other)
-    assert other.post(
-        f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
-    ).status_code == 403
+    assert (
+        other.post(
+            f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
+        ).status_code
+        == 403
+    )
 
 
 @pytest.mark.parametrize("action,user_id,approval", [("approve", 2, 0), ("revoke", 4, 1)])
@@ -1482,9 +1587,11 @@ def test_approval_get_cannot_change_status(organizer_admin_client, app, action, 
     response = organizer_admin_client.get(f"/accounts/admin/organizers/{user_id}/{action}")
     assert response.status_code == 405
     with app.app_context():
-        row = get_db().execute(
-            "SELECT organizer_approved FROM users WHERE id=?", (user_id,)
-        ).fetchone()
+        row = (
+            get_db()
+            .execute("SELECT organizer_approved FROM users WHERE id=?", (user_id,))
+            .fetchone()
+        )
         assert row[0] == approval
 
 
@@ -1502,14 +1609,19 @@ def test_stale_admin_session_is_denied(
             db.execute("UPDATE users SET role=? WHERE id=1", (role,))
         db.commit()
     expected = 401 if role is None else 403
-    assert organizer_admin_client.post(
-        f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
-    ).status_code == expected
+    assert (
+        organizer_admin_client.post(
+            f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
+        ).status_code
+        == expected
+    )
     assert organizer_admin_client.get("/accounts/admin/organizers").status_code == expected
     with app.app_context():
-        row = get_db().execute(
-            "SELECT organizer_approved FROM users WHERE id=?", (user_id,)
-        ).fetchone()
+        row = (
+            get_db()
+            .execute("SELECT organizer_approved FROM users WHERE id=?", (user_id,))
+            .fetchone()
+        )
         assert row[0] == approval
 
 
@@ -1517,9 +1629,12 @@ def test_stale_admin_session_is_denied(
 @pytest.mark.parametrize("action", ["approve", "revoke"])
 def test_approval_rejects_non_organizer_targets(organizer_admin_client, user_id, action):
     token = organizer_form_token(organizer_admin_client)
-    assert organizer_admin_client.post(
-        f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
-    ).status_code == 404
+    assert (
+        organizer_admin_client.post(
+            f"/accounts/admin/organizers/{user_id}/{action}", data={"csrf_token": token}
+        ).status_code
+        == 404
+    )
 
 
 @pytest.mark.parametrize("payload_type", ["json", "data"])
@@ -1532,7 +1647,6 @@ def test_public_registration_cannot_create_admin(client, app, payload_type):
     assert response.status_code == 403
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
-
 
 
 def test_failed_approval_rolls_back_changes(organizer_admin_client, app, monkeypatch):
@@ -1558,7 +1672,9 @@ def test_failed_revoke_rolls_back_changes(organizer_admin_client, app, monkeypat
     import sqlite3
 
     error_class = {
-        "permission": PermissionError, "lookup": LookupError, "database": sqlite3.OperationalError
+        "permission": PermissionError,
+        "lookup": LookupError,
+        "database": sqlite3.OperationalError,
     }[error]
 
     def fail_after_update(user_id, admin_id):
@@ -1598,20 +1714,25 @@ def test_revoke_workflow_updates_open_session_and_preserves_events(organizer_adm
         db.executemany(
             "INSERT INTO events (id, title, category, venue_id, start_time, end_time, "
             "capacity, status, organizer_id) VALUES (?, ?, 'Konser', 1, ?, ?, 50, ?, 4)",
-            [(2, "Mevcut yayın", "2027-01-02T10:00", "2027-01-02T12:00", "published"),
-             (3, "Bekleyen taslak", "2027-01-03T10:00", "2027-01-03T12:00", "draft")],
+            [
+                (2, "Mevcut yayın", "2027-01-02T10:00", "2027-01-02T12:00", "published"),
+                (3, "Bekleyen taslak", "2027-01-03T10:00", "2027-01-03T12:00", "draft"),
+            ],
         )
         db.commit()
         users_before = [dict(row) for row in db.execute("SELECT * FROM users ORDER BY id")]
         events_before = [dict(row) for row in db.execute("SELECT * FROM events ORDER BY id")]
     organizer = app.test_client()
-    assert organizer.post(
-        "/accounts/login", json={"email": "approved@example.com", "password": "Password123"}
-    ).status_code == 200
+    assert (
+        organizer.post(
+            "/accounts/login", json={"email": "approved@example.com", "password": "Password123"}
+        ).status_code
+        == 200
+    )
     for page in ("profile", "dashboard"):
-        assert "<strong>Onaylandı</strong>" in organizer.get(
-            f"/accounts/{page}"
-        ).get_data(as_text=True)
+        assert "<strong>Onaylandı</strong>" in organizer.get(f"/accounts/{page}").get_data(
+            as_text=True
+        )
 
     token = organizer_form_token(organizer_admin_client)
     for _ in range(2):
@@ -1640,9 +1761,13 @@ def test_revoke_workflow_updates_open_session_and_preserves_events(organizer_adm
         assert "<strong>Onay Bekliyor</strong>" in response.get_data(as_text=True)
 
     form = {
-        "title": "Yeni taslak", "category": "Konser", "venue_id": "1",
-        "start_time": "2027-01-04T10:00", "end_time": "2027-01-04T12:00",
-        "capacity": "50", "price": "0",
+        "title": "Yeni taslak",
+        "category": "Konser",
+        "venue_id": "1",
+        "start_time": "2027-01-04T10:00",
+        "end_time": "2027-01-04T12:00",
+        "capacity": "50",
+        "price": "0",
     }
     assert organizer.get("/events/create").status_code == 403
     assert organizer.post("/events/create", data=form).status_code == 403
@@ -1660,23 +1785,24 @@ def test_revoke_workflow_updates_open_session_and_preserves_events(organizer_adm
     assert f'role="alert">{permission_message}</p>' in landing.get_data(as_text=True)
     assert app.test_client().get("/events/2").status_code == 200
     with app.app_context():
-        assert [dict(row) for row in get_db().execute(
-            "SELECT * FROM events ORDER BY id"
-        )] == events_before
+        assert [
+            dict(row) for row in get_db().execute("SELECT * FROM events ORDER BY id")
+        ] == events_before
 
     restored = organizer_admin_client.post(
         "/accounts/admin/organizers/4/approve", data={"csrf_token": token}
     )
     assert restored.status_code == 303
     for page in ("profile", "dashboard"):
-        assert "<strong>Onaylandı</strong>" in organizer.get(
-            f"/accounts/{page}"
-        ).get_data(as_text=True)
+        assert "<strong>Onaylandı</strong>" in organizer.get(f"/accounts/{page}").get_data(
+            as_text=True
+        )
     assert organizer.get("/events/create").status_code == 200
     assert organizer.post("/events/create", data=form).status_code == 302
-    assert organizer.post(
-        "/events/3/publish", headers={"Accept": "application/json"}
-    ).status_code == 200
+    assert (
+        organizer.post("/events/3/publish", headers={"Accept": "application/json"}).status_code
+        == 200
+    )
     with app.app_context():
         db = get_db()
         assert is_approved_organizer(4, db) is True
@@ -1688,17 +1814,25 @@ def test_revoke_workflow_updates_open_session_and_preserves_events(organizer_adm
 
 
 @pytest.mark.parametrize("page", ["profile", "dashboard"])
-@pytest.mark.parametrize("role,approval", [
-    ("organizer", 0), ("organizer", 1),
-    ("participant", 0), ("participant", 1), ("admin", 0), ("admin", 1),
-])
+@pytest.mark.parametrize(
+    "role,approval",
+    [
+        ("organizer", 0),
+        ("organizer", 1),
+        ("participant", 0),
+        ("participant", 1),
+        ("admin", 0),
+        ("admin", 1),
+    ],
+)
 def test_organizer_status_uses_current_database_user(client, app, page, role, approval):
     """TG-180: İki ekran da göstergeyi güncel kayıtlı role ve onaya göre gösterir."""
     with app.app_context():
         db = get_db()
         db.execute(
             "INSERT INTO users (id, first_name, email, password_hash, role, organizer_approved) "
-            "VALUES (1, 'Deniz', 'deniz@example.com', 'hash', ?, ?)", (role, approval),
+            "VALUES (1, 'Deniz', 'deniz@example.com', 'hash', ?, ?)",
+            (role, approval),
         )
         db.commit()
     with client.session_transaction() as session:
@@ -1718,9 +1852,12 @@ def test_organizer_status_uses_current_database_user(client, app, page, role, ap
 def test_organizer_status_refreshes_without_login(client, app, page):
     with app.app_context():
         user = register_user("pending@example.com", "Password123", role="organizer")
-    assert client.post(
-        "/accounts/login", json={"email": "pending@example.com", "password": "Password123"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/accounts/login", json={"email": "pending@example.com", "password": "Password123"}
+        ).status_code
+        == 200
+    )
     assert "Onay Bekliyor" in client.get(f"/accounts/{page}").get_data(as_text=True)
     with app.app_context():
         db = get_db()
@@ -1761,7 +1898,6 @@ def test_approval_field_json_compatibility(client):
     assert "organizer_approved" not in edited.get_json()["user"]
 
 
-
 def test_profile_update_cannot_modify_any_organizer_approval(client, app):
     """TG-180: İstemcinin hedef kimliği ve onay alanı güncelleme yetkisi veremez."""
     credentials = {"email": "owner@example.com", "password": "Password123"}
@@ -1774,15 +1910,21 @@ def test_profile_update_cannot_modify_any_organizer_approval(client, app):
     response = client.post(
         "/accounts/profile/edit",
         json={
-            "first_name": "Deniz", "last_name": "Kaya", "organizer_approved": 1,
-            "user_id": other["id"], "id": other["id"], "role": "admin",
+            "first_name": "Deniz",
+            "last_name": "Kaya",
+            "organizer_approved": 1,
+            "user_id": other["id"],
+            "id": other["id"],
+            "role": "admin",
         },
     )
     assert response.status_code == 200
     with app.app_context():
-        rows = get_db().execute(
-            "SELECT id, first_name, role, organizer_approved FROM users ORDER BY id"
-        ).fetchall()
+        rows = (
+            get_db()
+            .execute("SELECT id, first_name, role, organizer_approved FROM users ORDER BY id")
+            .fetchall()
+        )
         assert [row["id"] for row in rows] == [owner_id, other["id"]]
         assert [row["organizer_approved"] for row in rows] == [0, 0]
         assert [row["role"] for row in rows] == ["organizer", "organizer"]
@@ -1790,13 +1932,15 @@ def test_profile_update_cannot_modify_any_organizer_approval(client, app):
         assert rows[1]["first_name"] == ""
 
 
-
 def test_admin_approval_refreshes_existing_organizer_session(organizer_admin_client, app):
     """TG-180: Gerçek admin POST'u açık organizatör oturumunun iki ekranına yansır."""
     organizer = app.test_client()
-    assert organizer.post(
-        "/accounts/login", json={"email": "pending@example.com", "password": "Password123"}
-    ).status_code == 200
+    assert (
+        organizer.post(
+            "/accounts/login", json={"email": "pending@example.com", "password": "Password123"}
+        ).status_code
+        == 200
+    )
     pages = ("/accounts/profile", "/accounts/dashboard")
     for page in pages:
         assert "<strong>Onay Bekliyor</strong>" in organizer.get(page).get_data(as_text=True)

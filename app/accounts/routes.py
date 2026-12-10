@@ -218,10 +218,18 @@ def logout():
 
     Responses:
         200 OK: Session successfully terminated.
+        303 See Other: HTML client redirected to the login page after logout.
     """
     if request.method == "GET":
         return render_template("accounts/logout_confirm.html")
     session.clear()
+    if (
+        request.accept_mimetypes.best_match(
+            ["application/json", "text/html"], default="application/json"
+        )
+        == "text/html"
+    ):
+        return redirect(url_for("accounts.login"), code=303)
     return jsonify({"message": "Oturum başarıyla kapatıldı."}), 200
 
 
