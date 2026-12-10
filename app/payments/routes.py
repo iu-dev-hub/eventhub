@@ -19,8 +19,24 @@ def _get_seats(data):
 
 
 def _get_event_id(data):
-    """İstek gövdesinden etkinlik kimliğini alır, yoksa varsayılanı döner."""
-    return data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
+    """Validate the event ID; use the default when omitted."""
+    value = data.get("eventId", data.get("event_id"))
+
+    if value is None:
+        return services.DEFAULT_EVENT_ID
+
+    if isinstance(value, bool):
+        return None
+
+    try:
+        event_id = int(value)
+    except (TypeError, ValueError):
+        return None
+
+    if event_id <= 0 or str(event_id) != str(value).strip():
+        return None
+
+    return event_id
 
 
 @bp.post("/api/seats/lock")
@@ -33,6 +49,8 @@ def lock_seats():
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
     event_id = _get_event_id(data)
+    if event_id is None:
+        return jsonify({"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}), 400
     ok, taken, expires = services.lock_seats(seats, event_id=event_id, user_id=g.user_id)
     if not ok:
         # Koltuk zaten kilitli veya dolu: 409 Conflict
@@ -61,6 +79,8 @@ def pay():
     amount = data.get("amount")
     seats = _get_seats(data) or []
     event_id = _get_event_id(data)
+    if event_id is None:
+        return jsonify({"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}), 400
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
 
     client_id = request.remote_addr or "client"
@@ -115,6 +135,8 @@ def unlock_seats():
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
     event_id = _get_event_id(data)
+    if event_id is None:
+        return jsonify({"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}), 400
     ok, released, reason = services.unlock_seats_with_status(
         seats, event_id=event_id, user_id=g.user_id
     )
