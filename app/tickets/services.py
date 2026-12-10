@@ -218,7 +218,8 @@ def validate_sales_open(event_id: int) -> None:
         raise ValueError("Etkinlik başlangıç zamanı bulunamadı.")
 
     # start_time ISO formatında bekleniyor (ör: 2026-12-15T14:00)
-        try:
+            # start_time ISO formatında bekleniyor (ör: 2026-12-15T14:00)
+    try:
         start_dt = datetime.fromisoformat(row["start_time"].replace("Z", "+00:00"))
     except ValueError as err:
         raise ValueError("Etkinlik başlangıç zamanı geçersiz.") from err
