@@ -5,109 +5,338 @@
 {% block head %}
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
+    .payment-page {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: clip;
+    }
+
+    .payment-page .row > * {
+      min-width: 0;
+    }
+
     .payment-card {
       border: 1px solid #dee2e6;
-      border-radius: 0.5rem;
-      box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+      border-radius: 0.75rem;
+      box-shadow: 0 0.125rem 0.5rem rgba(15, 23, 42, 0.06);
+      overflow: hidden;
+    }
+
+    .payment-card .card-header {
+      background-color: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 0.875rem 1.25rem;
+    }
+
+    .payment-card .card-body {
+      padding: 1.25rem;
+    }
+
+    .order-meta {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.625rem;
+      margin: 0 0 1rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .order-meta-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin: 0;
+    }
+
+    .order-meta-label {
+      color: #475569;
+      font-size: 0.9rem;
+      font-weight: 500;
+      margin: 0;
+    }
+
+    .order-meta-value {
+      color: #0f172a;
+      font-weight: 600;
+      margin: 0;
+      overflow-wrap: anywhere;
+      text-align: right;
+    }
+
+    .seat-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
+      justify-content: flex-end;
+    }
+
+    .seat-badge {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background-color: #eef2ff;
+      color: #1e3a8a;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .field-hint {
+      display: block;
+      color: #475569;
+      font-size: 0.825rem;
+      margin-bottom: 0.3rem;
+    }
+
+    .payment-input {
+      min-height: 44px;
+    }
+
+    .payment-submit-btn {
+      min-height: 46px;
+      font-weight: 600;
+    }
+
+    .error-msg {
+      display: none;
+      color: #b91c1c;
+      font-size: 0.85rem;
+      margin-top: 0.35rem;
+    }
+
+    .payment-input.is-invalid,
+    .payment-input.is-invalid:focus {
+      border-color: #dc2626;
+      background-color: #fef2f2;
+    }
+
+    .payment-input.is-invalid + .error-msg {
+      display: block;
+    }
+
+    .payment-input.is-valid {
+      border-color: #15803d;
+    }
+
+    .visually-hidden-region {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    @media (min-width: 992px) {
+      .summary-sticky {
+        position: sticky;
+        top: 1.5rem;
+      }
+    }
+
+    @media (max-width: 575.98px) {
+      .payment-card .card-body,
+      .payment-card .card-header {
+        padding: 1rem;
+      }
+
+      .order-meta-value {
+        text-align: left;
+      }
     }
   </style>
 {% endblock %}
 
 {% block content %}
-<div class="container my-4">
-  <h1 class="h3 mb-4">Ödeme</h1>
+<section class="payment-page py-2 py-md-3" aria-labelledby="payment-page-title">
+  <h1 id="payment-page-title" class="h3 mb-4">Ödeme</h1>
 
   <!-- Uyarı / Bildirim Alanı -->
-  <div id="alert-container" class="mb-3"></div>
+  <div id="alert-container" class="mb-3" aria-live="polite"></div>
 
-  <!-- Koltuk Seçilmemiş Uyarısı -->
-  <div id="no-seats-warning" class="alert alert-warning d-none" role="alert">
-    <h5 class="alert-heading">Koltuk Seçilmedi!</h5>
+  <!-- Koltuk Seçilmemiş Uyarısı (eski /payments/ bağlantısı için) -->
+  <div id="no-seats-warning" class="alert alert-warning {% if summary.seats or is_odeme_route %}d-none{% endif %}" role="alert">
+    <h2 class="h5 alert-heading">Koltuk Seçilmedi!</h2>
     <p>Ödeme yapabilmek için lütfen önce bir etkinlikten koltuk seçiniz.</p>
-    <a href="/tickets/" class="btn btn-outline-warning">Koltuk Seçimine Git</a>
+    <a href="{{ url_for('tickets.index') }}" class="btn btn-outline-warning">Koltuk Seçimine Git</a>
   </div>
 
   <!-- Başarılı Ödeme Ekranı -->
-  <div id="payment-success-card" class="card border-success payment-card d-none mb-4">
+  <div id="payment-success-card" class="card border-success payment-card d-none mb-4" tabindex="-1">
     <div class="card-header bg-success text-white fw-bold">
       İşlem Başarılı
     </div>
     <div class="card-body">
-      <h5 class="card-title text-success">Ödemeniz Başarıyla Tamamlandı!</h5>
+      <h2 class="h5 card-title text-success">Ödemeniz Başarıyla Tamamlandı!</h2>
       <p class="card-text">Biletiniz oluşturulmuştur. Etkinlik girişinde bilet numaranızı gösterebilirsiniz.</p>
       <ul class="list-group list-group-flush mb-3">
-        <li class="list-group-item d-flex justify-content-between">
+        <li class="list-group-item d-flex justify-content-between gap-2 flex-wrap">
           <span>Bilet / İşlem Kodu:</span>
           <strong id="success-ticket-id">-</strong>
         </li>
-        <li class="list-group-item d-flex justify-content-between">
+        <li class="list-group-item d-flex justify-content-between gap-2 flex-wrap">
+          <span>Rezervasyon No:</span>
+          <strong id="success-reservation-id">-</strong>
+        </li>
+        <li class="list-group-item d-flex justify-content-between gap-2 flex-wrap">
           <span>Rezerve Edilen Koltuklar:</span>
           <strong id="success-seats">-</strong>
         </li>
-        <li class="list-group-item d-flex justify-content-between">
+        <li class="list-group-item d-flex justify-content-between gap-2 flex-wrap">
           <span>Ödenen Tutar:</span>
           <strong id="success-amount">-</strong>
         </li>
       </ul>
-      <div class="d-flex gap-2">
-        <a href="/" class="btn btn-outline-success">Ana Sayfa</a>
-        <a href="/tickets/" class="btn btn-success">Biletlerime Git</a>
+      <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('home') }}" class="btn btn-outline-success">Ana Sayfa</a>
+        <a id="go-my-tickets-btn" href="{{ url_for('tickets.my_tickets') }}" class="btn btn-success">Biletlerime Git</a>
       </div>
     </div>
   </div>
 
   <!-- Ödeme ve Sipariş Alanı -->
-  <div id="payment-content" class="row g-4">
-    <!-- Sipariş özeti: mobilde üstte, masaüstünde sağda -->
-    <div class="col-12 col-md-5 order-1 order-md-2">
-      <div class="card payment-card">
-        <div class="card-header fw-bold">Sipariş Özeti</div>
+  <div id="payment-content" class="row g-3 g-md-4 {% if not summary.seats %}d-none{% endif %}">
+    <!-- Sipariş özeti: mobil ve tablette üstte, masaüstünde sağda -->
+    <div class="col-12 col-lg-5 order-1 order-lg-2">
+      <aside id="order-summary" class="card payment-card summary-sticky" aria-labelledby="order-summary-heading">
+        <div id="order-summary-heading" class="card-header fw-bold">Sipariş Özeti</div>
         <div class="card-body">
-          <ul id="seat-list" class="list-group list-group-flush mb-3"></ul>
-          <div class="d-flex justify-content-between fw-bold pt-2 border-top">
+          <dl class="order-meta">
+            <div class="order-meta-item">
+              <dt class="order-meta-label">Etkinlik Adı</dt>
+              <dd id="summary-event-title" class="order-meta-value">{{ summary.event_title }}</dd>
+            </div>
+            <div class="order-meta-item">
+              <dt class="order-meta-label">Tarih / Saat</dt>
+              <dd id="summary-event-datetime" class="order-meta-value">{{ summary.event_datetime }}</dd>
+            </div>
+            <div class="order-meta-item">
+              <dt class="order-meta-label">Seçilen Koltuklar</dt>
+              <dd id="summary-seats-badges" class="order-meta-value seat-badges">
+                {% for seat in summary.seats %}
+                  <span class="seat-badge">{{ seat }}</span>
+                {% endfor %}
+              </dd>
+            </div>
+          </dl>
+
+          <ul id="seat-list" class="list-group list-group-flush mb-3">
+            {% for seat in summary.seats %}
+              <li class="list-group-item d-flex justify-content-between px-0">
+                <span>Koltuk {{ seat }}</span>
+                <span>{{ summary.seat_price_display }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+
+          <div class="d-flex justify-content-between align-items-center fw-bold pt-2 border-top">
             <span>Toplam Tutar:</span>
-            <span id="total-amount">0 TL</span>
+            <span id="total-amount">{{ summary.total_amount_display }}</span>
           </div>
+          <button type="button" id="release-seats-btn" class="btn btn-outline-secondary btn-sm w-100 mt-3">
+            Koltukları Değiştir / Vazgeç
+          </button>
         </div>
-      </div>
+      </aside>
     </div>
 
-    <!-- Kart formu: mobilde altta, masaüstünde solda -->
-    <div class="col-12 col-md-7 order-2 order-md-1">
+    <!-- Kart formu: mobil ve tablette altta, masaüstünde solda -->
+    <div class="col-12 col-lg-7 order-2 order-lg-1">
       <div class="card payment-card">
         <div class="card-header fw-bold">Kart Bilgileri</div>
         <div class="card-body">
           <form id="payment-form" novalidate>
             <div class="mb-3">
-              <label for="card-name" class="form-label">Kart Sahibi</label>
-              <input type="text" class="form-control" id="card-name" autocomplete="cc-name" placeholder="Ad Soyad" required>
-              <div class="invalid-feedback">Kart sahibi adı en az 3 karakter olmalıdır.</div>
+              <label for="card-name" class="form-label fw-medium">Kart Sahibi</label>
+              <span id="card-name-hint" class="field-hint">Kartın üzerinde yazan ad ve soyadı giriniz.</span>
+              <input type="text"
+                     class="form-control payment-input"
+                     id="card-name"
+                     name="cardName"
+                     autocomplete="cc-name"
+                     minlength="3"
+                     maxlength="60"
+                     placeholder="Ad Soyad"
+                     aria-describedby="card-name-hint"
+                     aria-invalid="false"
+                     data-error="card-name-error"
+                     required>
+              <div id="card-name-error" class="error-msg">
+                <span role="img" aria-label="Hata">⚠</span> Kart sahibi adı en az 3 harften oluşmalıdır.
+              </div>
             </div>
 
             <div class="mb-3">
-              <label for="card-number" class="form-label">Kart Numarası</label>
-              <input type="text" class="form-control" id="card-number"
-                     inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000"
-                     autocomplete="cc-number" required>
-              <div class="invalid-feedback">Kart numarası geçerli 16 haneli olmalıdır.</div>
-            </div>
-
-            <div class="row">
-              <div class="col-6 mb-3">
-                <label for="card-expiry" class="form-label">Son Kullanma (AA/YY)</label>
-                <input type="text" class="form-control" id="card-expiry"
-                       maxlength="5" placeholder="AA/YY" autocomplete="cc-exp" required>
-                <div class="invalid-feedback">Geçerli bir tarih giriniz (ör. 12/26).</div>
-              </div>
-              <div class="col-6 mb-3">
-                <label for="card-cvv" class="form-label">CVV</label>
-                <input type="text" class="form-control" id="card-cvv"
-                       inputmode="numeric" maxlength="3" placeholder="123" autocomplete="cc-csc" required>
-                <div class="invalid-feedback">CVV 3 haneli olmalıdır.</div>
+              <label for="card-number" class="form-label fw-medium">Kart Numarası</label>
+              <span id="card-number-hint" class="field-hint">16 haneli kart numarasını giriniz.</span>
+              <input type="text"
+                     class="form-control payment-input"
+                     id="card-number"
+                     name="cardNumber"
+                     inputmode="numeric"
+                     maxlength="19"
+                     pattern="[\d ]{16,19}"
+                     placeholder="0000 0000 0000 0000"
+                     autocomplete="cc-number"
+                     aria-describedby="card-number-hint"
+                     aria-invalid="false"
+                     data-error="card-number-error"
+                     required>
+              <div id="card-number-error" class="error-msg">
+                <span role="img" aria-label="Hata">⚠</span> Kart numarası geçerli 16 haneli olmalıdır.
               </div>
             </div>
 
-            <button type="submit" id="submit-btn" class="btn btn-primary w-100 py-2">
+            <div class="row g-3">
+              <div class="col-12 col-sm-6 mb-3 mb-sm-0">
+                <label for="card-expiry" class="form-label fw-medium">Son Kullanma Tarihi</label>
+                <span id="card-expiry-hint" class="field-hint">Biçim: AA/YY (ör. 12/26)</span>
+                <input type="text"
+                       class="form-control payment-input"
+                       id="card-expiry"
+                       name="cardExpiry"
+                       inputmode="numeric"
+                       maxlength="5"
+                       pattern="(0[1-9]|1[0-2])\/\d{2}"
+                       placeholder="AA/YY"
+                       autocomplete="cc-exp"
+                       aria-describedby="card-expiry-hint"
+                       aria-invalid="false"
+                       data-error="card-expiry-error"
+                       required>
+                <div id="card-expiry-error" class="error-msg">
+                  <span role="img" aria-label="Hata">⚠</span> Geçerli bir tarih giriniz (AA/YY, ör. 12/26).
+                </div>
+              </div>
+
+              <div class="col-12 col-sm-6">
+                <label for="card-cvv" class="form-label fw-medium">CVV</label>
+                <span id="card-cvv-hint" class="field-hint">Kartın arkasındaki 3 haneli güvenlik kodu.</span>
+                <input type="text"
+                       class="form-control payment-input"
+                       id="card-cvv"
+                       name="cardCvv"
+                       inputmode="numeric"
+                       maxlength="3"
+                       pattern="\d{3}"
+                       placeholder="123"
+                       autocomplete="cc-csc"
+                       enterkeyhint="done"
+                       aria-describedby="card-cvv-hint"
+                       aria-invalid="false"
+                       data-error="card-cvv-error"
+                       required>
+                <div id="card-cvv-error" class="error-msg">
+                  <span role="img" aria-label="Hata">⚠</span> CVV 3 haneli bir sayı olmalıdır.
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" id="submit-btn" class="btn btn-primary w-100 mt-4 payment-submit-btn" disabled>
               <span id="btn-spinner" class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
               <span id="btn-text">Ödemeyi Tamamla</span>
             </button>
@@ -116,28 +345,147 @@
       </div>
     </div>
   </div>
-</div>
+</section>
 
 <script>
-  const SEAT_PRICE = 150;
-  const SEAT_PAGE_URL = "/tickets/";
+  const EVENT_ID = {{ summary.event_id | tojson }};
+  const SEAT_PRICE = {{ summary.seat_price | tojson }};
+  const SERVER_SEATS = {{ summary.seats | tojson }};
+  const IS_ODEME_ROUTE = {{ is_odeme_route | default(false) | tojson }};
+  const CURRENT_USER_ID = {{ current_user_id | default(none) | tojson }};
+  const PAYMENT_CSRF_TOKEN = {{ payment_csrf_token | default("") | tojson }};
+  const SEAT_PAGE_URL = {{ url_for('tickets.index') | tojson }};
   const STORAGE_KEY = "selectedSeats";
 
+  class ApiError extends Error {
+    constructor(status, message, data = null) {
+      super(message);
+      this.name = "ApiError";
+      this.status = status;
+      this.data = data;
+    }
+  }
+
+  function mapHttpErrorMessage(status, data) {
+    const serverMsg = data && (data.message || data.error);
+    if (serverMsg) return serverMsg;
+    if (status === 400) return "Gönderilen ödeme bilgileri eksik veya geçersiz.";
+    if (status === 401 || status === 403) return "Bu işlem için oturum açmanız veya yetkiniz olması gerekir.";
+    if (status === 404) return "İstenen ödeme servisi bulunamadı.";
+    if (status === 409) return "Seçilen koltuklar artık müsait değil veya başka bir kullanıcı tarafından kilitlendi.";
+    if (status === 429) return "Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.";
+    if (status >= 500) return "Sunucu kaynaklı geçici bir hata oluştu. Lütfen biraz sonra tekrar deneyin.";
+    return "İşlem sırasında beklenmeyen bir hata oluştu.";
+  }
+
+  async function parseApiResponse(resp) {
+    const contentType = resp.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      try {
+        return await resp.json();
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  const PaymentApi = {
+    async request(url, options = {}) {
+      const headers = {
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        ...(options.headers || {})
+      };
+      if (PAYMENT_CSRF_TOKEN) {
+        headers["X-CSRF-Token"] = PAYMENT_CSRF_TOKEN;
+      }
+      if (options.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+      }
+
+      const resp = await fetch(url, {
+        ...options,
+        credentials: "same-origin",
+        headers
+      });
+      const data = await parseApiResponse(resp);
+      if (!resp.ok) {
+        throw new ApiError(resp.status, mapHttpErrorMessage(resp.status, data), data);
+      }
+      return data || {};
+    },
+
+    getSeatsStatus(eventId, selectedSeats) {
+      const params = new URLSearchParams({
+        event_id: String(eventId),
+        seats: selectedSeats.join(",")
+      });
+      return this.request("/api/seats/status?" + params.toString(), { method: "GET" });
+    },
+
+    lockSeats(selectedSeats, eventId) {
+      return this.request("/api/seats/lock", {
+        method: "POST",
+        body: JSON.stringify({ seats: selectedSeats, eventId })
+      });
+    },
+
+    unlockSeats(selectedSeats, eventId) {
+      return this.request("/api/seats/unlock", {
+        method: "POST",
+        body: JSON.stringify({ seats: selectedSeats, eventId })
+      });
+    },
+
+    pay({ cardNumber, amount, selectedSeats, eventId, userId, idempotencyKey }) {
+      const payload = {
+        cardNumber,
+        amount,
+        seats: selectedSeats,
+        eventId,
+        idempotencyKey
+      };
+      if (userId !== null && userId !== undefined) {
+        payload.userId = userId;
+      }
+      return this.request("/api/payment/pay", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+    }
+  };
+
+  function generateIdempotencyKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return "pay-" + window.crypto.randomUUID();
+    }
+    return "pay-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  function formatTL(amount) {
+    const num = Number(amount);
+    if (Number.isInteger(num)) {
+      return num + " TL";
+    }
+    return num.toFixed(2) + " TL";
+  }
+
   function loadSeats() {
-    // 1. URL parametresinden kontrol (testler ve bağlantılar için)
+    if (Array.isArray(SERVER_SEATS) && SERVER_SEATS.length > 0) {
+      return SERVER_SEATS;
+    }
     const urlParams = new URLSearchParams(window.location.search);
     const paramSeats = urlParams.get("seats");
     if (paramSeats) {
-      return paramSeats.split(",").map(s => s.trim()).filter(Boolean);
+      return paramSeats.split(",").map((s) => s.trim()).filter(Boolean);
     }
-    // 2. localStorage üzerinden kontrol
     try {
       const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (Array.isArray(stored) && stored.length > 0) {
-        return stored;
+        return stored.map((s) => String(s).trim()).filter(Boolean);
       }
-    } catch (e) {}
-    // 3. Varsayılan
+    } catch (_) {}
     return [];
   }
 
@@ -148,46 +496,218 @@
   const alertContainer = document.getElementById("alert-container");
 
   function showAlert(message, type = "danger") {
-    alertContainer.innerHTML = `
-      <div class="alert alert-${type} alert-dismissible fade show" role="alert">
-        ${message}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
-      </div>
-    `;
+    alertContainer.innerHTML = "";
+    const wrapper = document.createElement("div");
+    wrapper.className = "alert alert-" + type + " alert-dismissible fade show";
+    wrapper.setAttribute("role", "alert");
+
+    const text = document.createElement("span");
+    text.textContent = message;
+    wrapper.appendChild(text);
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn-close";
+    closeBtn.setAttribute("data-bs-dismiss", "alert");
+    closeBtn.setAttribute("aria-label", "Kapat");
+    wrapper.appendChild(closeBtn);
+
+    alertContainer.appendChild(wrapper);
   }
 
   function clearAlert() {
     alertContainer.innerHTML = "";
   }
 
-  if (seats.length === 0) {
-    noSeatsWarning.classList.remove("d-none");
-    paymentContent.classList.add("d-none");
-  } else {
-    // Koltuk listesini ve toplam tutarı doldur
+  function renderOrderSummary(selectedSeats) {
     const list = document.getElementById("seat-list");
-    seats.forEach(function (seat) {
+    const badges = document.getElementById("summary-seats-badges");
+    list.innerHTML = "";
+    badges.innerHTML = "";
+
+    selectedSeats.forEach((seat) => {
+      const badge = document.createElement("span");
+      badge.className = "seat-badge";
+      badge.textContent = seat;
+      badges.appendChild(badge);
+
       const li = document.createElement("li");
-      li.className = "list-group-item d-flex justify-content-between";
+      li.className = "list-group-item d-flex justify-content-between px-0";
 
       const name = document.createElement("span");
       name.textContent = "Koltuk " + seat;
 
       const price = document.createElement("span");
-      price.textContent = SEAT_PRICE + " TL";
+      price.textContent = formatTL(SEAT_PRICE);
 
       li.appendChild(name);
       li.appendChild(price);
       list.appendChild(li);
     });
 
-    const totalAmount = seats.length * SEAT_PRICE;
-    document.getElementById("total-amount").textContent = totalAmount + " TL";
+    const totalAmount = selectedSeats.length * SEAT_PRICE;
+    document.getElementById("total-amount").textContent = formatTL(totalAmount);
   }
 
-  // Kart numarasını boşluklarla biçimlendir
+  if (seats.length === 0) {
+    if (IS_ODEME_ROUTE) {
+      window.location.replace(SEAT_PAGE_URL);
+    } else {
+      noSeatsWarning.classList.remove("d-none");
+      paymentContent.classList.add("d-none");
+    }
+  } else {
+    noSeatsWarning.classList.add("d-none");
+    paymentContent.classList.remove("d-none");
+    renderOrderSummary(seats);
+  }
+
+  const cardNameInput = document.getElementById("card-name");
   const cardNumberInput = document.getElementById("card-number");
-  cardNumberInput.addEventListener("input", function (e) {
+  const cardExpiryInput = document.getElementById("card-expiry");
+  const cardCvvInput = document.getElementById("card-cvv");
+  const form = document.getElementById("payment-form");
+  const submitBtn = document.getElementById("submit-btn");
+  const btnSpinner = document.getElementById("btn-spinner");
+  const btnText = document.getElementById("btn-text");
+  const fields = [cardNameInput, cardNumberInput, cardExpiryInput, cardCvvInput];
+
+  // Ekran okuyucu için tek bir polite canlı bölge
+  const announcer = document.createElement("div");
+  announcer.setAttribute("aria-live", "polite");
+  announcer.className = "visually-hidden-region";
+  document.body.appendChild(announcer);
+  let announceTimer = null;
+  let announcedField = null;
+
+  const touchedFields = new WeakSet();
+  const announcedFields = new WeakSet();
+  let isSubmitting = false;
+  let hasSeatLock = false;
+  let seatsUnavailable = false;
+  let currentIdempotencyKey = generateIdempotencyKey();
+
+  function linkError(input, shown) {
+    const errorId = input.dataset.error;
+    if (!errorId) return;
+    const ids = (input.getAttribute("aria-describedby") || "")
+      .split(/\s+/)
+      .filter((id) => id && id !== errorId);
+    if (shown) ids.push(errorId);
+    if (ids.length) {
+      input.setAttribute("aria-describedby", ids.join(" "));
+    } else {
+      input.removeAttribute("aria-describedby");
+    }
+  }
+
+  function announceFieldError(input) {
+    const errorEl = document.getElementById(input.dataset.error);
+    if (!errorEl) return;
+    const labelText = input.labels?.[0]?.textContent?.trim() || "";
+    const msgText = errorEl.textContent.replace("⚠", "").trim();
+    clearTimeout(announceTimer);
+    announcer.textContent = "";
+    announcedField = input;
+    announceTimer = setTimeout(() => {
+      announcer.textContent = (labelText ? labelText + ": " : "") + msgText;
+    }, 450);
+  }
+
+  function isFieldValid(input) {
+    const val = input.value;
+    if (input === cardNameInput) {
+      const trimmed = val.trim();
+      return trimmed.length >= 3 && /\p{L}/u.test(trimmed);
+    }
+    if (input === cardNumberInput) {
+      const digits = val.replace(/\s+/g, "");
+      return /^\d{16}$/.test(digits);
+    }
+    if (input === cardExpiryInput) {
+      return /^(0[1-9]|1[0-2])\/\d{2}$/.test(val.trim());
+    }
+    if (input === cardCvvInput) {
+      return /^\d{3}$/.test(val.trim());
+    }
+    return input.checkValidity();
+  }
+
+  function syncFieldValidity(input, announce = false) {
+    const valid = isFieldValid(input);
+    input.setCustomValidity(valid ? "" : "Geçersiz alan");
+
+    if (!touchedFields.has(input)) {
+      input.classList.remove("is-invalid", "is-valid");
+      input.setAttribute("aria-invalid", "false");
+      linkError(input, false);
+      return valid;
+    }
+
+    input.classList.toggle("is-invalid", !valid);
+    input.classList.toggle("is-valid", valid);
+    input.setAttribute("aria-invalid", valid ? "false" : "true");
+    linkError(input, !valid);
+
+    if (!valid) {
+      if (announce && !announcedFields.has(input)) {
+        announceFieldError(input);
+        announcedFields.add(input);
+      }
+    } else {
+      announcedFields.delete(input);
+      if (announcedField === input) {
+        clearTimeout(announceTimer);
+        announcer.textContent = "";
+      }
+    }
+
+    return valid;
+  }
+
+  function updateSubmitButtonState() {
+    const allValid = fields.every((field) => isFieldValid(field));
+    submitBtn.disabled = isSubmitting || seatsUnavailable || seats.length === 0 || !allValid;
+  }
+
+  if (seats.length > 0) {
+    PaymentApi.getSeatsStatus(EVENT_ID, seats)
+      .then((statusData) => {
+        const seatItems = Array.isArray(statusData.seats) ? statusData.seats : [];
+        const soldSeats = seatItems.filter((s) => s.status === "sold").map((s) => s.seat_code);
+        if (soldSeats.length > 0) {
+          seatsUnavailable = true;
+          updateSubmitButtonState();
+          showAlert(
+            "Seçilen koltuklardan bazıları (" + soldSeats.join(", ") + ") satılmış durumda. Lütfen yeni koltuk seçiniz.",
+            "warning"
+          );
+        }
+      })
+      .catch(() => {});
+  }
+
+  const releaseSeatsBtn = document.getElementById("release-seats-btn");
+  if (releaseSeatsBtn) {
+    releaseSeatsBtn.addEventListener("click", async () => {
+      releaseSeatsBtn.disabled = true;
+      try {
+        if (seats.length > 0 && hasSeatLock) {
+          await PaymentApi.unlockSeats(seats, EVENT_ID);
+        }
+      } catch (_) {
+        // Kilitli değilse veya hata oluşsa da koltuk seçimine dönülür
+      } finally {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (_) {}
+        window.location.assign(SEAT_PAGE_URL);
+      }
+    });
+  }
+
+  // Kart numarasını 4'lü gruplar halinde biçimlendir
+  cardNumberInput.addEventListener("input", (e) => {
     let value = e.target.value.replace(/\D/g, "");
     if (value.length > 16) value = value.slice(0, 16);
     const parts = value.match(/.{1,4}/g);
@@ -195,45 +715,44 @@
   });
 
   // Son kullanma tarihini AA/YY olarak biçimlendir
-  const cardExpiryInput = document.getElementById("card-expiry");
-  cardExpiryInput.addEventListener("input", function (e) {
+  cardExpiryInput.addEventListener("input", (e) => {
     let value = e.target.value.replace(/\D/g, "");
     if (value.length > 4) value = value.slice(0, 4);
-    if (value.length >= 2) {
-      e.target.value = value.slice(0, 2) + "/" + value.slice(2);
-    } else {
-      e.target.value = value;
-    }
+    e.target.value = value.length >= 2 ? value.slice(0, 2) + "/" + value.slice(2) : value;
   });
 
-  // Form doğrulama yardımcıları
-  function setValid(input, ok) {
-    input.classList.toggle("is-invalid", !ok);
-    input.classList.toggle("is-valid", ok);
-    return ok;
-  }
+  // CVV yalnızca rakam kabul eder
+  cardCvvInput.addEventListener("input", (e) => {
+    let value = e.target.value.replace(/\D/g, "");
+    if (value.length > 3) value = value.slice(0, 3);
+    e.target.value = value;
+  });
 
-  function validateForm() {
-    const name = document.getElementById("card-name");
-    const number = document.getElementById("card-number");
-    const expiry = document.getElementById("card-expiry");
-    const cvv = document.getElementById("card-cvv");
+  fields.forEach((field) => {
+    field.addEventListener("blur", () => {
+      touchedFields.add(field);
+      syncFieldValidity(field, true);
+      updateSubmitButtonState();
+    });
 
-    const rawNumber = number.value.replace(/\s/g, "");
-    const okName = setValid(name, name.value.trim().length >= 3);
-    const okNumber = setValid(number, /^\d{16}$/.test(rawNumber));
-    const okExpiry = setValid(expiry, /^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry.value));
-    const okCvv = setValid(cvv, /^\d{3}$/.test(cvv.value));
-    return okName && okNumber && okExpiry && okCvv;
-  }
+    field.addEventListener("input", () => {
+      syncFieldValidity(field, false);
+      updateSubmitButtonState();
+    });
 
-  const form = document.getElementById("payment-form");
-  const submitBtn = document.getElementById("submit-btn");
-  const btnSpinner = document.getElementById("btn-spinner");
-  const btnText = document.getElementById("btn-text");
+    field.addEventListener("change", () => {
+      touchedFields.add(field);
+      syncFieldValidity(field, true);
+      updateSubmitButtonState();
+    });
+  });
+
+  // Otomatik doldurma (autofill) varsa başlangıçta buton durumunu kontrol et
+  updateSubmitButtonState();
 
   function setLoading(loading) {
-    submitBtn.disabled = loading;
+    isSubmitting = loading;
+    form.setAttribute("aria-busy", loading ? "true" : "false");
     if (loading) {
       btnSpinner.classList.remove("d-none");
       btnText.textContent = "İşlem Yapılıyor...";
@@ -241,13 +760,28 @@
       btnSpinner.classList.add("d-none");
       btnText.textContent = "Ödemeyi Tamamla";
     }
+    updateSubmitButtonState();
   }
 
-  form.addEventListener("submit", async function (event) {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (isSubmitting) {
+      return;
+    }
     clearAlert();
 
-    if (!validateForm()) {
+    let firstInvalid = null;
+    fields.forEach((field) => {
+      touchedFields.add(field);
+      const ok = syncFieldValidity(field, false);
+      if (!ok && !firstInvalid) {
+        firstInvalid = field;
+      }
+    });
+    updateSubmitButtonState();
+
+    if (firstInvalid) {
+      firstInvalid.focus();
       return;
     }
 
@@ -262,57 +796,55 @@
     setLoading(true);
 
     try {
-      // 1. Önce koltukları kilitlemeyi dene (zaten kilitli değilse)
-      const lockResp = await fetch("/api/seats/lock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ seats: seats })
-      });
-
-      // Eğer 409 dönerse ve koltuk başkası tarafından alınmışsa uyar
-      if (!lockResp.ok && lockResp.status === 409) {
-        const lockData = await lockResp.json();
-        // Eğer koltuk bizim tarafımızdan zaten kilitlenmemişse ve hata veriyorsa
-        showAlert(lockData.message || "Seçilen koltuklar artık müsait değil veya başkası tarafından kilitlendi.", "danger");
-        setLoading(false);
-        return;
+      if (!hasSeatLock) {
+        await PaymentApi.lockSeats(seats, EVENT_ID);
+        hasSeatLock = true;
       }
 
-      // 2. Ödeme isteği gönder
-      const payResp = await fetch("/api/payment/pay", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cardNumber: rawCardNumber,
-          amount: totalAmount,
-          seats: seats
-        })
+      const payData = await PaymentApi.pay({
+        cardNumber: rawCardNumber,
+        amount: totalAmount,
+        selectedSeats: seats,
+        eventId: EVENT_ID,
+        userId: CURRENT_USER_ID,
+        idempotencyKey: currentIdempotencyKey
       });
 
-      const payData = await payResp.json();
-
       if (payData.success) {
-        // Başarılı ödeme
         try {
           localStorage.removeItem(STORAGE_KEY);
-        } catch (e) {}
+        } catch (_) {}
 
         paymentContent.classList.add("d-none");
         const successCard = document.getElementById("payment-success-card");
-        document.getElementById("success-ticket-id").textContent = payData.ticketId || "T" + Math.floor(10000 + Math.random() * 90000);
+        document.getElementById("success-ticket-id").textContent =
+          payData.ticketId || payData.ticketCode || "T" + Math.floor(10000 + Math.random() * 90000);
+        document.getElementById("success-reservation-id").textContent =
+          payData.reservationId !== undefined && payData.reservationId !== null
+            ? "#" + payData.reservationId
+            : "-";
         document.getElementById("success-seats").textContent = seats.join(", ");
-        document.getElementById("success-amount").textContent = totalAmount + " TL";
+        document.getElementById("success-amount").textContent = formatTL(totalAmount);
         successCard.classList.remove("d-none");
+        successCard.focus();
       } else {
-        // Başarısız ödeme (örn: bakiye yetersiz, geçersiz kart)
-        showAlert(payData.message || "Ödeme işlemi gerçekleştirilemedi. Lütfen kart bilgilerinizi kontrol ediniz.", "danger");
+        showAlert(
+          payData.message || "Ödeme işlemi gerçekleştirilemedi. Lütfen kart bilgilerinizi kontrol ediniz.",
+          "danger"
+        );
       }
     } catch (err) {
-      showAlert("Sunucu ile bağlantı kurulamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyiniz.", "danger");
+      if (err instanceof ApiError) {
+        showAlert(err.message, "danger");
+      } else {
+        showAlert(
+          "Sunucu ile bağlantı kurulamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyiniz.",
+          "danger"
+        );
+      }
     } finally {
       setLoading(false);
     }
   });
 </script>
 {% endblock %}
-
