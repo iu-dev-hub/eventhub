@@ -50,7 +50,9 @@ def lock_seats():
 
     event_id = _get_event_id(data)
     if event_id is None:
-        return jsonify({"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}), 400
+        return jsonify(
+            {"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}
+        ), 400
     ok, taken, expires = services.lock_seats(seats, event_id=event_id, user_id=g.user_id)
     if not ok:
         # Koltuk zaten kilitli veya dolu: 409 Conflict
@@ -80,7 +82,9 @@ def pay():
     seats = _get_seats(data) or []
     event_id = _get_event_id(data)
     if event_id is None:
-        return jsonify({"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}), 400
+        return jsonify(
+            {"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}
+        ), 400
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
 
     client_id = request.remote_addr or "client"
@@ -136,7 +140,9 @@ def unlock_seats():
 
     event_id = _get_event_id(data)
     if event_id is None:
-        return jsonify({"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}), 400
+        return jsonify(
+            {"success": False, "message": "\u0047e\u00e7ersiz etkinlik kimli\u011fi"}
+        ), 400
     ok, released, reason = services.unlock_seats_with_status(
         seats, event_id=event_id, user_id=g.user_id
     )

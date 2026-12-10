@@ -290,6 +290,7 @@ def test_two_users_cannot_lock_same_seat_and_other_cannot_pay_or_unlock(client):
     assert owner_pay.status_code == 200
     assert owner_pay.get_json()["success"] is True
 
+
 def test_lock_rejects_invalid_event_id(client):
     response = client.post(
         "/api/seats/lock",
@@ -317,4 +318,3 @@ def test_unlock_rejects_invalid_event_id(client):
         json={"seats": ["A1"], "eventId": -1},
     )
     assert response.status_code == 400
-
