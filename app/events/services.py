@@ -1,6 +1,6 @@
 import math
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from app.accounts import services as accounts_services
 
@@ -304,7 +304,7 @@ def get_event_detail(db, event_id, user_id=None, user_role=None):
     """TG-190: Etkinlik detayını kullanıcı rolüne göre görünürse döndürür.
 
     Yayınlanmış etkinlikler anonim kullanıcılar dahil herkese açıktır.
-    Taslakları sadece sahibi olan organizatör veya admin görebilir.
+    Taslak ve iptal edilmiş etkinlikleri sadece sahibi organizatör veya admin görebilir.
     Yetkisiz erişimde ve bulunamayan etkinlikte None döner.
 
     user_id ve user_role, istek verisinden değil güvenilir oturumdan alınmalıdır.
@@ -317,11 +317,11 @@ def get_event_detail(db, event_id, user_id=None, user_role=None):
     if event["status"] == "published":
         return event
 
-    # Sadece taslak durumuna yönelik erişim izni tanımlıdır.
-    if event["status"] != "draft":
+    # Taslak ve iptal edilmiş etkinlikler herkese açık değildir.
+    if event["status"] not in ("draft", "cancelled"):
         return None
 
-    # Anonim veya geçersiz kullanıcı taslaklara erişemez.
+    # Anonim veya geçersiz kullanıcı bu etkinliklere erişemez.
     if isinstance(user_id, bool) or not isinstance(user_id, int) or user_id < 1:
         return None
 
@@ -343,8 +343,8 @@ def list_events_by_organizer(db, organizer_id):
     return [dict(r) for r in rows]
 
 
-def _validate_event_for_publishing(db, event):
-    """TG-173: Yayınlamadan önce BR-2.2, BR-2.3 ve BR-2.4 kurallarını doğrular.
+def _validate_event_for_publishing(db, event, *, now=None):
+    """TG-173/TG-306: Yayınlama öncesi BR-2.2, BR-2.3, BR-2.4 ve BR-2.5 kontrolleri.
 
     Geçerli sonuç boş hata listesidir. Bu fonksiyon veritabanını değiştirmez.
     """
@@ -399,6 +399,24 @@ def _validate_event_for_publishing(db, event):
 
     if errors:
         return errors
+
+    # BR-2.5: Etkinlik en az 60 dakika önceden yayınlanmış olmalı.
+    # Formdan gelen saat dilimsiz tarihler Türkiye yerel saati olarak kabul edilir.
+    # Saat dilimi içeren tarihler karşılaştırmadan önce İstanbul saatine çevrilir.
+    istanbul_tz = timezone(timedelta(hours=3))
+    start_local = (
+        start.replace(tzinfo=istanbul_tz)
+        if start.tzinfo is None or start.utcoffset() is None
+        else start.astimezone(istanbul_tz)
+    )
+    current_time = now if now is not None else datetime.now(istanbul_tz)
+    current_local = (
+        current_time.replace(tzinfo=istanbul_tz)
+        if current_time.tzinfo is None or current_time.utcoffset() is None
+        else current_time.astimezone(istanbul_tz)
+    )
+    if start_local < current_local + timedelta(hours=1):
+        return ["Etkinlik başlangıcına en az 1 saat kala yayınlama yapılabilir."]
 
     # BR-2.4: Başka bir yayınlanmış etkinlikle salon ve zaman çakışması olmamalı.
     published_events = db.execute(
@@ -484,3 +502,111 @@ def publish_event(db, event_id, organizer_id):
     except sqlite3.Error:
         db.rollback()
         return False, None, ["Etkinlik yayınlanırken veritabanı hatası oluştu."]
+
+
+# BR-2.6: Türkçe büyük/küçük harf karşılaştırması (I/ı ve İ/i dahil).
+def _events_tr_casefold(value):
+    return str(value or "").replace("I", "ı").replace("İ", "i").casefold()
+
+
+def search_events(db, *, q="", category="", date="", user_id=None, user_role=None):
+    """Başlık, kategori ve başlangıç günüyle ara; taslak görünürlüğünü koru.
+
+    - Anonim/katılımcı: sadece yayımlanmış etkinlikler.
+    - Organizatör: kendi taslakları + tüm yayımlanmış etkinlikler.
+    - Admin: tüm etkinlikler (mevcut /events/ listeleme davranışı).
+    Kullanıcı girdileri SQL parametreleriyle aktarılır.
+    """
+    title_text = str(q or "").strip()
+    category_text = str(category or "").strip()
+    date_text = str(date or "").strip()
+
+    conditions = []
+    params = []
+
+    if user_role == "organizer" and user_id:
+        conditions.append("(e.organizer_id = ? OR e.status = 'published')")
+        params.append(user_id)
+    elif user_role != "admin":
+        conditions.append("e.status = 'published'")
+
+    if title_text or category_text:
+        # SQLite'in NOCASE işlevi Türkçe I/İ/ı/i için yeterli değildir.
+        db.create_function("events_tr_casefold", 1, _events_tr_casefold)
+
+    if title_text:
+        conditions.append("instr(events_tr_casefold(e.title), ?) > 0")
+        params.append(_events_tr_casefold(title_text))
+
+    if category_text:
+        conditions.append("events_tr_casefold(e.category) = ?")
+        params.append(_events_tr_casefold(category_text))
+
+    if date_text:
+        try:
+            normalized_date = datetime.strptime(date_text, "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            return []
+        if normalized_date != date_text:
+            return []
+        conditions.append("substr(e.start_time, 1, 10) = ?")
+        params.append(date_text)
+
+    sql = (
+        "SELECT e.id, e.title, e.category, e.venue_id, e.start_time, e.end_time, "
+        "e.capacity, e.price, e.status, e.organizer_id, v.name AS venue_name "
+        "FROM events e LEFT JOIN venues v ON e.venue_id = v.id"
+    )
+    if conditions:
+        sql += " WHERE " + " AND ".join(conditions)
+    sql += " ORDER BY e.id DESC"
+    return [dict(row) for row in db.execute(sql, params).fetchall()]
+
+
+def get_event_booking_summary(db, event_id):
+    """BR-2.7: Etkinliğin aktif bilet ve rezervasyon özetini döndürür.
+
+    Salt okunur çalışır; diğer modüllerin kayıtlarını değiştirmez.
+    Bilet ve rezervasyon sayıları birbirinden bağımsızdır.
+    """
+    if isinstance(event_id, bool) or not isinstance(event_id, int) or event_id < 1:
+        return None
+
+    if db.execute("SELECT id FROM events WHERE id = ?", (event_id,)).fetchone() is None:
+        return None
+
+    ticket_rows = db.execute(
+        """
+        SELECT status, COUNT(*) AS total
+        FROM tickets
+        WHERE event_id = ? AND status IN ('paid', 'reserved')
+        GROUP BY status
+        """,
+        (event_id,),
+    ).fetchall()
+    reservation_rows = db.execute(
+        """
+        SELECT status, COUNT(*) AS total
+        FROM reservations
+        WHERE event_id = ? AND status IN ('confirmed', 'pending')
+        GROUP BY status
+        """,
+        (event_id,),
+    ).fetchall()
+
+    ticket_counts = {row["status"]: row["total"] for row in ticket_rows}
+    reservation_counts = {row["status"]: row["total"] for row in reservation_rows}
+
+    paid = ticket_counts.get("paid", 0)
+    reserved = ticket_counts.get("reserved", 0)
+    confirmed = reservation_counts.get("confirmed", 0)
+    pending = reservation_counts.get("pending", 0)
+
+    return {
+        "event_id": event_id,
+        "paid_tickets": paid,
+        "reserved_tickets": reserved,
+        "confirmed_reservations": confirmed,
+        "pending_reservations": pending,
+        "has_active_bookings": any((paid, reserved, confirmed, pending)),
+    }
