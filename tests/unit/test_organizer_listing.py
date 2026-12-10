@@ -12,11 +12,13 @@ def test_listing_separates_organizers_and_does_not_commit(app):
         db.executemany(
             "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
             "VALUES (?, ?, 'private-hash', ?, ?)",
-            [(1, "approved@example.com", "organizer", 1),
-             (2, "pending@example.com", "organizer", 0),
-             (3, "admin@example.com", "admin", 1),
-             (4, "participant@example.com", "participant", 1),
-             (5, "invalid@example.com", "organizer", 2)],
+            [
+                (1, "approved@example.com", "organizer", 1),
+                (2, "pending@example.com", "organizer", 0),
+                (3, "admin@example.com", "admin", 1),
+                (4, "participant@example.com", "participant", 1),
+                (5, "invalid@example.com", "organizer", 2),
+            ],
         )
         approved = list_approved_organizers()
         pending = list_pending_organizers()
