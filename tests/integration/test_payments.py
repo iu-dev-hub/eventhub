@@ -124,11 +124,9 @@ def test_payment_fails_when_seat_is_already_sold(client):
     assert first.get_json()["success"] is True
     assert second.get_json() == {"success": False, "message": "Koltuk zaten satılmış"}
 
-
 def test_payment_page_opens(client):
     response = client.get("/payments/")
     assert response.status_code == 200
-
 
 def test_payment_fails_when_seat_is_not_locked(client):
     response = pay(client, VALID_CARD, ["C1"])
@@ -185,7 +183,6 @@ def test_invalid_seat_status_is_rejected_by_database(client):
 
 # --- Koltuk Durumu ve Kilit Açma Uç Noktaları (TG-133) ---
 
-
 def test_seats_status_endpoint_returns_seat_list(client):
     """GET /api/seats/status tüm koltuk listesini döner."""
     lock(client, ["A1", "A2"])
@@ -237,3 +234,4 @@ def test_seats_unlock_endpoint_fails_when_no_locked_seats(client):
     resp = client.post("/api/seats/unlock", json={"seats": ["Z9"]})
     assert resp.status_code == 409
     assert resp.get_json()["success"] is False
+

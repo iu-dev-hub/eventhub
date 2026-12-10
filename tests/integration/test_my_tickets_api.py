@@ -1,5 +1,4 @@
 """Entegrasyon testleri: GET /api/tickets/my-tickets uç noktası (TG-143)."""
-
 import json
 
 import pytest

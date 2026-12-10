@@ -16,35 +16,274 @@ SQLite veritabanını (`get_db()`) kullanır. İş kuralı kodları için `docs/
 
 ---
 
-## 1. Accounts (Events'in kullandığı kısım)
+## 1. Accounts
 
-> Sahibi team-accounts. Aşağıdaki özet, Accounts kodundaki gerçek yapıdan
-> (`app/accounts/security.py`, `app/accounts/routes.py`) alınmıştır. Kullanıcı rolleri,
-> `@role_required("admin")` ve 401/403 davranışı Accounts ekibi tarafından Discussion #15'te
-> yazılı olarak doğrulanmıştır (bkz. 2.6, madde 1).
+Sahibi team-accounts. Bu bölüm mevcut `app/accounts/services.py`, `routes.py`,
+`security.py`, `cli.py` ve Accounts şablonlarının sözleşmesini tanımlar.
+Events entegrasyonu `app/events/services.py` ve `routes.py` üzerinden doğrulanmıştır.
+Tarihsel ekip doğrulaması için 2.6, madde 1 geçerlidir; aşağıdaki bilgiler mevcut kod
+davranışını açıklar.
 
-### Oturum anahtarları (Flask `session`)
+### 1.1 Roller, oturum ve yetkilendirme — BR-1.1, BR-1.4
+
+Roller `participant`, `organizer` ve `admin` değerleridir. Kayıt servisinin varsayılan
+rolü `participant` olur. Başarılı `POST /accounts/login`, önce `session.clear()` çağırır
+ve Flask oturumuna şu alanları yazar:
 
 | Anahtar | Tür | Açıklama |
 |---|---|---|
-| `user_id` | int | Kullanıcı kimliği (`users.id`) |
-| `user_email` | str | Kullanıcı e-postası |
-| `user_role` | str | `participant`, `organizer` veya `admin` (BR-1.1) |
+| `user_id` | int | `users.id` |
+| `user_email` | str | Kayıtlı e-posta |
+| `user_role` | str | Kayıtlı rol |
+| `user_name` | str | Birleştirilmiş ad/soyad; boşsa e-posta |
 
-### Yetkilendirme decorator'ları
+`remember_me`, `True`, `"true"`, `"on"`, `"1"` veya `1` ise `session.permanent = True`
+yapılır. Accounts kodu sabit bir oturum süresi tanımlamaz. `GET /accounts/logout`
+yalnızca onay ekranıdır; `POST /accounts/logout` oturumu temizler ve 200 JSON döndürür.
 
 ```python
 from app.accounts.security import login_required, role_required
 ```
 
-| Decorator | Oturum yok | Rol uymuyor | Başarılı |
+| Decorator | Oturumda `user_id` yok | Oturum rolü izinli değil | Başarılı |
 |---|---|---|---|
-| `@login_required` | 401 `{"error": "Oturum açılmamış."}` | – | `g.user_id`, `g.user_email`, `g.user_role` doldurulur |
-| `@role_required("admin")` | 401 `{"error": "Oturum açılmamış."}` | 403 `{"error": "Bu işlem için yetkiniz bulunmamaktadır."}` | `g.*` doldurulur |
+| `@login_required` | 401 `{"error": "Oturum açılmamış."}` | Rol sınırlaması yok | `g.user_id`, `g.user_email`, `g.user_role` doldurulur |
+| `@role_required("admin")` | Aynı 401 | 403 `{"error": "Bu işlem için yetkiniz bulunmamaktadır."}` | Aynı `g.*` alanları doldurulur |
 
-Events kullanımı: Salon oluşturma rotası `@role_required("admin")` ile korunur. Yetki
-kontrolü yalnızca sunucu tarafında yapılır; arayüzde buton gizlemek yetki sayılmaz.
-Events, rolü kendisi doğrulamaz ve `users` tablosuna doğrudan erişmez.
+`role_required(*allowed_roles)` oturumdaki rolü karşılaştırır; decorator kendi başına
+veritabanındaki güncel rolü sorgulamaz. Accounts `/accounts/admin/status`, `/accounts/admin/organizers`,
+onaylama ve onay kaldırma route'ları ayrıca `_current_admin_access_error()` kullanır.
+Kayıt silinmişse oturum temizlenir ve 401, güncel rol admin değilse 403 döner.
+Onaylama/kaldırma servisleri UPDATE koşulunda da güncel admin rolünü denetler.
+Arayüzde bağlantı veya buton gizlemek sunucu yetkilendirmesinin yerine geçmez.
+
+Admin onaylama/kaldırma formları `organizer_approval_csrf_token()` ile üretilen,
+oturumda `organizer_approval_csrf` anahtarında tutulan tokenı `csrf_token` form alanında
+gönderir. `valid_organizer_approval_csrf(token)` sabit zamanlı karşılaştırma yapar.
+Eksik, yanlış veya başka oturuma ait token 403 ile reddedilir. Bu mekanizma yalnızca
+bu iki admin POST işleminde kullanılır; bütün Accounts formlarına uygulanmış değildir.
+
+Girişte eksik alan 400'dür. Hatalı kimlik bilgisinde ilk dört deneme 401 ve
+`remaining_attempts` döndürür; beşinci başarısız deneme 15 dakikalık kilitleme başlatır
+ve 429 döndürür. Kilitliyken 429 yanıtında `remaining_seconds` bulunur. Başarılı giriş
+sayacı sıfırlar. Sayaçlar normalize edilmiş e-postaya göre süreç belleğinde tutulur;
+kalıcı veya süreçler arasında ortak bir kilit deposu yoktur.
+
+### 1.2 Servis arayüzleri — BR-1.2, BR-1.3, BR-1.5, BR-1.7
+
+Servisler `app.accounts.services` içindedir. `get_db()` kullanan çağrılar Flask uygulama
+bağlamı gerektirir. Aşağıdaki imzalarda tür anotasyonları yerine parametreler ve gerçek
+varsayılan değerler gösterilmiştir.
+
+```python
+register_user(email, password, role="participant", first_name="", last_name="",
+              terms_accepted=True, is_student=False, student_number=None)
+```
+
+`register_user()` e-postayı kırpıp küçük harfe çevirir; biçimini ve tekilliğini denetler.
+Parola 8–20 karakter ve en az bir harf ve bir rakam içermelidir (`isalpha()` / `isdigit()`).
+`hash_password(password)` scrypt kullanır; `verify_password(password, password_hash)`
+özeti doğrulayan boolean döndürür. Yeni kullanıcı kaydı commit edilir; dönüş alanları
+`id`, `first_name`, `last_name`, `email`, `role`, `is_student`, `student_number` olur.
+Doğrulama hatası `ValueError`, mükerrer e-posta bunun alt sınıfı `DuplicateEmailError`
+üretir. İç servis admin rolünü kabul eder; herkese açık HTTP kaydı bunu 403 ile engeller.
+Kayıt isteğinden `organizer_approved` alınmaz; yeni hesapların onayı şemadaki 0 değeridir.
+
+HTTP kaydında ad/soyad gönderilmezse boş metin kabul edilir; gönderilen boş değerler
+400'dür. `terms_accepted` açıkça reddedilirse 400 olur; alan gönderilmezse mevcut route
+`True` varsayar. Bu, açık bir sözleşme onayının her istekte zorunlu tutulduğu anlamına
+gelmez. Servis de açık `False`/`0` değerini reddeder.
+
+| Servis imzası | Dönüş ve hata davranışı | İşlem sorumluluğu |
+|---|---|---|
+| `authenticate_user(email, password)` | Kayıt servisindeki aynı yedi alanı döndürür; eksik girdi veya yanlış kimlik bilgisi `ValueError` üretir. Başarısız kimlik doğrulamada mesaj `Geçersiz e-posta veya şifre.` olur | Oturum kurmaz; login route'u oturum kurar. Açık `commit()` çağrısı yok |
+| `get_user_by_id(user_id, *, include_organizer_approval=False)` | Kullanıcı sözlüğü veya bulunamadığında `None`; varsayılan alan kümesi 1.3'teki on alandır. Seçenek `True` ise ayrıca `organizer_approved == 1` karşılaştırmasının boolean sonucu eklenir | Açık `commit()` çağrısı yok; uyumluluk geçişi çalışabilir |
+| `is_approved_organizer(user_id, db=None)` | Boolean; ayrıntılar 1.6'da | Salt okunur, commit/rollback yapmaz |
+| `list_pending_organizers()` | Rolü organizer, onayı 0 olanların `id`, `first_name`, `last_name`, `email` alanları; `id` sıralı liste, sonuç yoksa `[]` | Commit çağırmaz |
+| `list_approved_organizers()` | Aynı alanlar; yalnızca onayı 1 olan organizer hesaplar | Commit çağırmaz |
+| `approve_organizer(user_id, admin_id)` | Organizer onayını 0 → 1 yapar; bir satır değiştiyse `True`, değişmediyse `False`. Geçersiz/güncel rolü admin olmayan aktörde `PermissionError`; geçersiz, bulunamayan veya organizer olmayan hedefte `LookupError` | Commit/rollback yapmaz; admin route'u tamamlar |
+| `revoke_organizer(user_id, admin_id)` | Aynı aktör/hedef denetimleriyle yalnızca 1 → 0 yapar. Değişen satır varsa `True`; zaten onaysız hedefte `False` | Commit/rollback yapmaz; admin route'u tamamlar |
+| `update_user_profile(user_id, first_name, last_name)` | Güncel kullanıcı sözlüğü; boş ad/soyad, geçersiz kimlik veya bulunamayan kullanıcıda `ValueError` | Ad/soyadı günceller ve commit eder; rol/e-posta değiştirmez |
+
+Onaylama/kaldırma servislerinde kimlikler boolean olmayan, `0 < id < 2**63` koşulunu
+sağlayan tamsayılar olmalıdır. Bu servislerde yalnızca hedef kullanıcının
+`organizer_approved` alanı değiştirilir; diğer kullanıcı alanları ve etkinlikler yazılmaz.
+Veritabanı hataları servis çağıranına iletilir; admin route'ları 1.5'teki rollback ve
+HTTP eşlemesini uygular.
+
+`is_email_registered(email)` kırpılmış e-postayı büyük/küçük harf duyarsız denetler.
+`validate_email_format(email)` ve `validate_password_strength(password)` doğrulamada
+başarılıysa `None` döndürür, başarısızsa `ValueError` fırlatır.
+`ensure_user_columns(db)` eksik kullanıcı sütunlarını bağımsız kontrol edip ekleyen
+uyumluluk yardımcısıdır; hata halinde kendi SAVEPOINT'ini geri alır ve hatayı iletir.
+Mevcut kayıtları/onay değerlerini ve çağıranın açık işlemini korur. Bu yardımcı
+`get_user_by_id()`, `authenticate_user()` ve `is_email_registered()` içinde de
+çağrılabildiğinden bu üç çağrı, salt okunur bağlantı garantisi sunmaz.
+
+Parola ve kullanıcı tercihleri için mevcut servisler:
+
+| Servis imzası | Dönüş ve hata davranışı | Kalıcı yazma |
+|---|---|---|
+| `change_password(user_id, current_password, new_password)` | Başarıda `True`; eksik/geçersiz girdi, bulunamayan kullanıcı, yanlış mevcut parola veya yeni parola kuralında `ValueError` | Yeni scrypt özetiyle günceller ve commit eder |
+| `create_password_reset_token(email)` | Bilinen e-postada ham token; boş/bulunamayan e-postada `None` | Tokenın SHA-256 özeti ve 15 dakikalık süreyi kaydeder, commit eder |
+| `reset_password_with_token(raw_token, new_password)` | Başarıda `True`; bulunamayan, kullanılmış, süresi dolmuş token veya geçersiz yeni parolada `ValueError` | Parolayı scrypt ile değiştirir, tokenı kullanılmış işaretler ve commit eder |
+| `update_notification_preferences(user_id, notify_email)` | Geçersiz kimlikte `ValueError`, aksi halde `True`; güncellenen satır sayısını denetlemez | `notify_email` alanını günceller ve commit eder |
+| `update_avatar_url(user_id, avatar_url)` | Geçersiz kimlikte `ValueError`, aksi halde `True`; satır sayısını denetlemez | Kırpılmış URL'yi veya boş girdide `NULL` değerini yazar, commit eder |
+
+Tercih/avatar servisinin `True` dönüşü, kullanıcı kaydının bulunduğu garantisi değildir.
+`update_avatar_url()` için Accounts route'larında bir HTTP endpoint'i yoktur.
+Yukarıdaki doğrudan commit eden servislerde genel bir veritabanı hatasını otomatik
+rollback'e çeviren ortak hata bloğu yoktur; SQL hataları çağırana iletilir.
+
+### 1.3 `GET /accounts/me` JSON sözleşmesi
+
+Başarı 200'dür ve JSON gövdesi üst düzeyde `user` nesnesi içerir. Kullanıcı veritabanından okunur.
+Oturum yoksa 401; kullanıcı kaydı bulunamazsa oturum temizlenir ve
+401 `{"error": "Kullanıcı bulunamadı."}` döner.
+
+| `user` alanı | JSON türü | Anlamı |
+|---|---|---|
+| `id` | number (tamsayı) | Kullanıcı kimliği |
+| `first_name` | string | Ad; boş olabilir |
+| `last_name` | string | Soyad; boş olabilir |
+| `email` | string | Kayıtlı e-posta |
+| `role` | string | `participant`, `organizer` veya `admin` |
+| `is_student` | boolean | Öğrenci kayıt beyanı |
+| `student_number` | string veya null | Kayıt sırasında verilen öğrenci numarası |
+| `notify_email` | boolean | E-posta bildirim tercihi |
+| `avatar_url` | string veya null | Kayıtlı avatar URL'si |
+| `created_at` | string | Kayıt zamanının metin gösterimi |
+
+Bu endpoint yalnızca bu on alanı döndürür; `password_hash` ve `organizer_approved`
+yanıtta bulunmaz. Kayıt/giriş yanıtındaki `user`, 1.2'deki yedi alanı içerir; bütün
+Accounts yanıtlarının aynı kullanıcı alan kümesine sahip olduğu varsayılmamalıdır.
+Profil/dashboard HTML'i onay alanını `get_user_by_id(..., include_organizer_approval=True)`
+ile ayrıca ister; bu seçenek `/accounts/me` JSON'unu genişletmez.
+
+### 1.4 Güvenli admin oluşturma CLI'sı — BR-1.1–BR-1.3
+
+```text
+flask --app app create-admin
+flask --app app create-admin --email admin@example.com
+```
+
+`--email` isteğe bağlıdır; verilmezse e-posta terminalden sorulur. Parola terminalde
+gizlenir ve tekrar girilmesi istenir; parola için bir CLI seçeneği yoktur. Komut,
+`register_user(..., role="admin")` ile mevcut e-posta tekilliği ve 8–20 karakter,
+en az bir harf ve bir rakam kurallarını kullanır. Parola scrypt ile saklanır; sabit yönetici
+hesabı/parolası oluşturulmaz. Başarı çıkış kodu 0; yakalanan servis `ValueError` hatası
+anlaşılır `click.ClickException` mesajıyla başarısız çıkış üretir.
+
+Komut uygulama fabrikasında kaydedilir; şemayı otomatik başlatmaz ve veritabanını
+sıfırlamaz. Önceden başlatılmış uygulama veritabanı gerekir. Herkese açık
+`POST /accounts/register`, `role="admin"` girişimini 403 ile reddeder.
+
+### 1.5 HTTP route'ları ve durum kodları
+
+POST veri alanları JSON veya formdan okunur; admin onaylama/kaldırma CSRF tokenını
+özellikle formdan alır. Accounts'ın yakaladığı hata yanıtları genellikle
+`{"error": "<mesaj>"}` biçimindedir; framework'ün 404/405 yanıtları için aynı JSON
+biçimi garanti edilmez.
+
+Login alanları `email`, `password`, isteğe bağlı `remember_me`; profil düzenleme alanları
+`first_name`, `last_name`; parola değiştirme alanları `current_password`, `new_password`
+olur. Forgot-password `email`, reset-password `new_password` alır. Preferences
+`notify_email` değerini `True`, `"true"`, `"on"`, `"1"`, `1` için açık olarak değerlendirir;
+alan gönderilmezse `True` varsayar.
+
+| Route / yöntem | Başarı | Hata / koşul |
+|---|---|---|
+| `GET /accounts/` | 200; `Accept` seçimine göre HTML veya modül JSON'u, varsayılan JSON | Kimlik doğrulama gerekmez |
+| `GET /accounts/register`, `/accounts/login`, `/accounts/logout`, `/accounts/forgot-password`, `/accounts/reset-password/<token>` | 200 HTML | Reset tokenı GET sırasında doğrulanmaz; logout GET oturumu kapatmaz |
+| `POST /accounts/register` | 201 JSON (`message`, `user`) | Geçersiz/eksik girdi 400; admin rolü 403; mükerrer e-posta 409 |
+| `POST /accounts/login` | 200 JSON (`message`, `user`) ve oturum | Eksik girdi 400; yanlış kimlik 401; kilitli/beşinci başarısız deneme 429 |
+| `POST /accounts/logout` | 200 `{"message": "Oturum başarıyla kapatıldı."}` | Oturum şartı yok; mevcut oturum temizlenir |
+| `GET /accounts/me` | 200, 1.3 biçimi | Oturum veya kullanıcı yoksa 401 |
+| `GET /accounts/dashboard`, `/accounts/profile`, `/accounts/settings` | 200; HTML veya JSON (`Accept` seçimi, varsayılan HTML) | Oturum veya kullanıcı yoksa 401 |
+| `POST /accounts/profile/edit` | 200 JSON (`message`, `user`) | Oturum yoksa 401; ad/soyad veya servis doğrulama hatası 400 |
+| `GET /accounts/change-password` | 200 HTML | Oturum yoksa 401 |
+| `POST /accounts/change-password` | 200 başarı mesajı | Oturum yoksa 401; eksik alan, yanlış mevcut parola veya yeni parola kuralı 400 |
+| `POST /accounts/forgot-password` | 200 demo mesajı; bilinen hesapta ayrıca `reset_token` ve `reset_url` | Eksik/boş e-posta 400; bulunamayan hesap da 200 |
+| `POST /accounts/reset-password/<token>` | 200 başarı mesajı | Eksik/geçersiz parola veya geçersiz/kullanılmış/süresi dolmuş token 400 |
+| `POST /accounts/preferences` | 200 başarı mesajı | Oturum yoksa 401; servis `ValueError` hatası 400 |
+| `GET /accounts/admin/status`, `/accounts/admin/organizers` | 200; sırasıyla JSON ve HTML | Oturum/kayıt yoksa 401; oturum veya güncel kayıt rolü admin değilse 403 |
+| `POST /accounts/admin/organizers/<int:user_id>/approve`, `/accounts/admin/organizers/<int:user_id>/revoke` | Değişiklik veya güvenli tekrarda 303 → `/accounts/admin/organizers`, flash mesajı | Oturum/kayıt yoksa 401; admin yetkisi veya CSRF hatası 403; geçersiz/bulunamayan/organizer olmayan hedef 404; yakalanan SQLite hatası 503 |
+| Aynı onaylama/kaldırma adreslerine GET | İşlem yapılmaz | 405 |
+| `GET /accounts/guest`, `/accounts/terms`, `/accounts/privacy`, `/accounts/kvkk` | 200; guest HTML/JSON, diğerleri HTML | Kimlik doğrulama gerekmez |
+
+Admin POST route'ları servis `PermissionError`, `LookupError` veya SQLite hatasında
+rollback yapar; başarıda commit eder. Zaten hedef durumda olan organizatöre tekrar
+istek durum değişikliği yaratmaz ve yine 303 döner.
+
+Giriş/kayıt POST'larının sunucu yanıtı 200/201 JSON'dur. Login şablonundaki JavaScript
+başarıda dashboard'a, register şablonundaki JavaScript login sayfasına gider; bunlar
+sunucunun HTTP 302/303 yanıtı değildir. Admin işlemlerindeki 303 ve 1.6'daki Events
+302 yanıtı ise gerçek HTTP yönlendirmeleridir.
+
+Parola sıfırlama route'u e-posta gönderildiğini söyleyen mesajın yanında
+`simulated_notice` döndürür; mevcut uygulamada gerçek e-posta servisi yoktur.
+Bilinen hesapta demo tokenı/URL'si JSON'da sunulur; gerçek teslimat garantisi verilmez.
+
+### 1.6 Accounts / Events onay sözleşmesi — BR-1.5
+
+`is_approved_organizer(user_id, db=None)` yalnızca kayıtlı rol `organizer` ve
+`organizer_approved == 1` ise `True` döndürür. Boolean, tamsayı olmayan, pozitif
+64 bit SQLite kimlik aralığı dışındaki veya bulunamayan kimlikte; farklı rolde,
+onaysız hesapta ya da onay sütunu olmayan eski şemada `False` döner.
+Verilen `get_db()` ile uyumlu SQLite bağlantısını kullanır; bağlantı yoksa `get_db()`
+çağırır. Salt okunurdur; commit, rollback veya şema geçişi yapmaz. Veritabanı hataları
+gizlenmez ve çağırana iletilir.
+
+Events'in `is_approved_organizer(user_id, db=None)` adaptörü normal akışta bu Accounts
+servisine delege eder. Taslak oluşturma/yayımlama aynı veritabanı bağlantısını verir
+ve işlem sırasında güncel onayı sorgular. Adaptörde Accounts fonksiyonu bulunamazsa
+`users` tablosundan rol/onay okuyan eski uyumluluk yolu da vardır; Events'in hiçbir
+koşulda `users` tablosuna erişmediği iddia edilmez.
+
+Yeni organizatörlerin onayı `BOOLEAN NOT NULL DEFAULT 0` ile başlar; geçiş mevcut
+onay değerlerini korur. Admin onaylaması 0 → 1, kaldırması 1 → 0 yapar. Yeni
+`rejected` alanı veya ayrı bir reddedilme durumu yoktur.
+
+Events route'larında oturum yoksa 401, oturum rolü organizer değilse 403 döner.
+Oturum rolü organizer olup onayı bulunmayan/kaldırılan hesap için:
+
+- `GET/POST /events/create`: 403; taslak kaydı oluşturulmaz.
+- `POST /events/<id>/publish`, JSON yanıtı istendiğinde: 403 ve yetki hata mesajı.
+- Aynı yayımlama isteği HTML formundan geldiğinde: PO'nun kabul ettiği mevcut davranış
+  302 → `/events/` ve error flash mesajıdır; taslak yayımlanmaz. Mesaj:
+  `Etkinliği yayınlamak için yönetici onaylı etkinlik sahibi organizatör olmalısınız.`
+
+Onay kaldırma mevcut yayımlanmış etkinlikleri silmez, geri çekmez veya güncellemez.
+Organizatörün yeniden onaylanması onay denetimini tekrar geçmesini sağlar; Events'in
+sahiplik ve diğer yayınlama kuralları ayrıca uygulanır.
+
+### 1.7 Profil, öğrenci beyanı ve navigasyon — BR-1.6–BR-1.9
+
+Profil/dashboard ve `/accounts/me`, oturumdaki kullanıcı kimliğinin güncel kaydını
+okur. Profil düzenleme yalnızca ad ve soyadı günceller; e-posta, rol, öğrenci beyanı,
+öğrenci numarası ve organizatör onayı bu route ile değiştirilemez. Profil/dashboard
+HTML'i yalnızca güncel kayıt rolü organizer ise `Onaylandı` / `Onay Bekliyor`
+göstergesini sunar. Onay değişikliği aynı oturumun sonraki sayfa isteğine yansır.
+
+`is_student` ve isteğe bağlı `student_number` kayıt sırasında alınır. Öğrenci numarası
+için belge/kurum doğrulaması veya öğrenci olunca numara zorunluluğu yoktur; profilde
+`Kayıt beyanı` olarak gösterilir. Accounts içinde doğrulanmış öğrenci indirimi hakkı,
+indirim oranı, uygunluk sonucu veya indirim hesaplayan bir servis bulunmaz. Bu alanlar
+BR-1.6/BR-1.9 için sunulan mevcut beyan verisidir; tek başına doğrulanmış indirim hakkı
+olarak yorumlanmamalıdır.
+
+Mevcut geri dönüş/iptal bağlantıları `url_for` ile belirli hedeflere gider:
+
+| Form / ekran | Hedef |
+|---|---|
+| Login, register | Accounts ana sayfası |
+| Forgot-password, reset-password | Login |
+| Change-password | Dashboard |
+| Settings içindeki parola/bildirim iptali | Accounts ana sayfası |
+
+Bu bağlantılar tarayıcı geçmişinden genel bir önceki sayfa seçmez. Accounts ana sayfası
+misafire giriş/kayıt/şifre sıfırlama, oturumlu kullanıcıya profil/ayarlar/parola değiştirme
+bağlantılarını sunar; admin için organizatör onayları bağlantısı da vardır.
 
 ---
 
@@ -57,7 +296,7 @@ Tablo: `venues` (`app/core/schema.sql`, TG-40). Sahibi team-events.
 | Alan | Tür | Kısıt | Açıklama |
 |---|---|---|---|
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Salon kimliği |
-| `name` | TEXT | NOT NULL, UNIQUE | Salon adı (en fazla 100 karakter, serviste kontrol edilir) |
+| `name` | TEXT | NOT NULL, UNIQUE | Salon adı (benzersiz; en fazla 100 karakter, serviste kontrol edilir) |
 | `address` | TEXT | NOT NULL | Salon adresi |
 | `capacity` | INTEGER | NOT NULL, `> 0` | Salon kapasitesi |
 
@@ -66,9 +305,6 @@ Salon JSON gösterimi (servis/uç nokta yanıtlarında kullanılan biçim):
 ```json
 {"id": 1, "name": "Salon A", "address": "Beyazıt, İstanbul", "capacity": 100}
 ```
-
-> `name` üzerindeki UNIQUE kısıtı Scrum Master tarafından netleştirilecektir; karar
-> değişirse bu bölüm güncellenir.
 
 ### 2.2 Salon oluşturma — `POST /events/venues` (TG-41)
 
@@ -89,18 +325,17 @@ dönüş: `(ok: bool, venue: dict | None, errors: list[str])`.
 
 Hata durumlarında veritabanına kayıt yazılmaz.
 
-### 2.3 Salon listeleme — PLANLANAN (henüz kodlanmadı)
+### 2.3 Salon listeleme — TAMAMLANDI (PB-02)
 
-Salon listeleme servisi/ekranı #26 (PB-02) kapsamındadır ve bu sözleşme sürümünde
-kodlanmış değildir. Diğer modüllerin salon bilgisine ihtiyacı olursa **`venues` tablosunu
-doğrudan okumak yerine** Events'in sağlayacağı servis kullanılmalıdır:
+Salon listeleme Events modülünde uygulanmıştır.
 
-| Servis (planlanan) | Giriş | Dönüş | Hata |
-|---|---|---|---|
-| `list_venues(db)` | – | `list[venue]` (2.1 biçimi, `name`'e göre sıralı) | – |
-| `get_venue(db, venue_id)` | `venue_id: int` | `venue` veya `None` | – |
+- **HTTP endpoint:** `GET /events/venues` (sondaki `/` ile de erişilebilir).
+- **Servis:** `app.events.services.get_all_venues()`; Flask uygulama bağlamında `get_db()` kullanır, `venues` tablosundan `id`, `name`, `address`, `capacity` alanlarını `ORDER BY name` ile getirir.
+- **Arayüz:** `app/templates/events/venues.html`; tüm salonları listeler. Salon ekleme butonu yalnızca oturum rolü `admin` olan ve veritabanında da `admin` olarak kayıtlı kullanıcıya gösterilir.
+- **Salon oluşturma API'si:** `POST /events/venues` (yalnızca `admin`); JSON veya form verisi alır, başarılıysa HTTP 201 döndürür.
+- **Salon oluşturma arayüzü:** `GET/POST /events/venues/create` (yalnızca `admin`); başarılı form kaydından sonra salon listesine yönlendirir.
 
-Bu imzalar ilgili görev başlayınca kesinleşir; değişirse bu bölüm güncellenir.
+`get_all_venues()` bir salon listesi döndürür; önceki taslakta geçen `list_venues(db)` ve `get_venue(db, venue_id)` isimli servisler mevcut uygulamanın sunulan sözleşmesi değildir. Diğer modüller için yeni servis arayüzleri gerektiğinde ayrıca tanımlanır.
 
 ### 2.4 Etkinlik verisi (`events`) — BR-2.2, BR-2.3
 
@@ -144,9 +379,9 @@ Doğrulama kuralları: zorunlu alanlar, `capacity >= 1`, `capacity <= venues.cap
 | Tüketen | Gereken | Events'in sağladığı |
 |---|---|---|
 | Tickets | Etkinliğin kapasitesi, başlangıç zamanı (satış kapanışı, BR-3.3/3.7) | `events.id`, `events.capacity`, `events.start_time` |
-| Tickets | Etkinliğin satışa açık olup olmadığı | `events.status` (**öneri**, bkz. 2.4) |
+| Tickets | Etkinliğin satışa açık olup olmadığı | `events.status` (published kontrolü, bkz. 2.4) |
 | Payments | Etkinlik fiyatı, başlangıç zamanı (erken kayıt/iade, BR-4.1/4.4), ücretsiz mi | `events.price`, `events.start_time` |
-| Payments / raporlar | Etkinliği oluşturan organizatör (BR-4.7) | `events.organizer_id` (**öneri**, bkz. 2.4) |
+| Payments / raporlar | Etkinliği oluşturan organizatör (BR-4.7) | `events.organizer_id` ( bkz. 2.4) |
 
 `tickets.event_id` → `events.id` ilişkisidir. Tickets/Payments `events` tablosuna
 **yalnızca okuma** yapar; yazma yalnızca Events servislerindendir.
@@ -170,7 +405,7 @@ kodunun incelenmesiyle bulunan bilgiyi belirtir; ekibin yazılı onayı anlamın
 | 7 | `events.organizer_id` ile organizatör raporu (BR-4.7) | Payments | **Açık karar**, onay bekleniyor |
 | 8 | `events` tablosunun eklenmesi: Events ekibi ayrı görevle ekler; Tickets o zamana kadar tabloyu kendi testlerinde oluşturmaz | Events / Tickets | **Açık karar** |
 | 9 | Salon adı UNIQUE kısıtı (2.1) | Scrum Master | **Açık karar**, Scrum Master netleştirecek |
-| 10 | Salon listeleme servis imzaları (2.3) | Events | **Açık karar** |
+| 10 | Salon listeleme servisi ve sayfası (2.3) | Events | **Koddan teyit:** `get_all_venues()` ve `GET /events/venues` uygulanmış; eski planlanan servis adları sözleşmeden çıkarıldı |
 | 11 | Kapasite/zaman çakışması (BR-2.3, BR-2.4) hata biçimi. Öneri: 400 `{"error", "errors"}` (2.2 ile aynı) | Events | **Açık karar** |
 
 ### 2.7 Ortak hata yanıtı biçimi (Events uçları)
@@ -229,9 +464,16 @@ yapılır.
 | Oturum yok | 401 `{"error": "Oturum açılmamış."}` |
 | Rol `organizer` değil veya onaylı değil | 403 `{"error": "..."}` ve kayıt yazılmaz |
 
-`GET /events/<id>` (`@login_required`): etkinliği 2.4 alanlarıyla JSON döndürür. `draft` etkinlik
-yalnızca sahibine (`organizer_id == g.user_id`) ve `admin`'e görünür; diğerleri 404 alır
-(taslağın varlığı sızdırılmaz). Etkinlik yoksa 404 `{"error": "Etkinlik bulunamadı."}`.
+**`GET /events/<id>` — Etkinlik detayı (TG-190 / TG-193):**
+
+Bu uç noktada `@login_required` bulunmaz. `app.events.services.get_event_detail(db, event_id, user_id, user_role)` servisindeki görünürlük kuralları uygulanır:
+
+- `published` etkinlikler anonim kullanıcılar dahil herkese açıktır.
+- `draft` etkinlikleri yalnızca sahibi olan organizatör veya `admin` görebilir.
+- Yetkisiz erişimde taslağın varlığı açıklanmaz; HTTP 404 döndürülür.
+- Etkinlik bulunamadığında HTTP 404 döndürülür.
+
+Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edilirse etkinlik detay veya 404 şablonu, JSON tercih edilirse etkinlik nesnesi veya `{"error": "Etkinlik bulunamadı."}` yanıtı döndürülür. `Accept` başlığı belirtilmediğinde mevcut uygulama JSON yanıtını tercih eder.
 
 ---
 

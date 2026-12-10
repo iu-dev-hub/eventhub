@@ -36,7 +36,9 @@ def build_profile_view(
     ]
 
     if user.is_student:
-        student_text = f"Öğrenci ({user.student_number})" if user.student_number else "Öğrenci"
+        student_text = (
+            f"Öğrenci ({user.student_number})" if user.student_number else "Öğrenci"
+        )
         badges.append(
             ft.Container(
                 bgcolor=DEFAULT_THEME.colors.surface,

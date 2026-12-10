@@ -28,5 +28,6 @@ class Event:
 
     def __str__(self):
         return (
-            f"Event(title='{self.title}', start_time='{self.start_time}', status='{self.status}')"
+            f"Event(title='{self.title}', start_time='{self.start_time}', "
+            f"status='{self.status}')"
         )

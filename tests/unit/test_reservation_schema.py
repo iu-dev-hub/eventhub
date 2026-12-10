@@ -3,7 +3,6 @@
 Test tasarımı: Tablo oluşturma, UNIQUE kısıtları ve CHECK kısıtları.
 Bitti ölçütü: Şema hatasız yükleniyor ve kısıtlar doğrulanıyor.
 """
-
 import sqlite3
 
 import pytest
@@ -26,7 +25,9 @@ def test_schema_loads_reservations_and_reservation_seats_tables(app):
         db = get_db()
         tables = [
             row["name"]
-            for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
         ]
         assert "reservations" in tables
         assert "reservation_seats" in tables

@@ -283,8 +283,8 @@ def build_register_view(
                 ft.Icon(ft.Icons.INFO_OUTLINE, color=DEFAULT_THEME.colors.info, size=18),
                 ft.Text(
                     (
-                        "Organizatör hesapları yönetici onayından sonra etkinlik "
-                        "oluşturabilir (BR-1.5)."
+                        "Organizatör hesapları yönetici onayından sonra "
+                        "etkinlik oluşturabilir (BR-1.5)."
                     ),
                     size=12,
                     color=DEFAULT_THEME.colors.secondary,

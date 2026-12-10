@@ -3,7 +3,6 @@
 Gerçek ödeme altyapısı (Iyzico, Stripe vb.) entegrasyonu için Provider / Adapter
 tasarım deseni sunar.
 """
-
 import uuid
 from abc import ABC, abstractmethod
 
@@ -12,7 +11,9 @@ class PaymentGateway(ABC):
     """Harici ödeme sağlayıcıları için temel soyut sınıf."""
 
     @abstractmethod
-    def charge(self, card_number: str, amount: float, currency: str = "TRY") -> dict:
+    def charge(
+        self, card_number: str, amount: float, currency: str = "TRY"
+    ) -> dict:
         """Ödeme işlemini gerçekleştirir ve sağlayıcı sonucunu döner."""
         pass
 
@@ -20,7 +21,9 @@ class PaymentGateway(ABC):
 class SimulatedPaymentGateway(PaymentGateway):
     """EventHub için test ve simülasyon ödeme sağlayıcısı adaptörü."""
 
-    def charge(self, card_number: str, amount: float, currency: str = "TRY") -> dict:
+    def charge(
+        self, card_number: str, amount: float, currency: str = "TRY"
+    ) -> dict:
         sanitized = card_number.replace(" ", "").replace("-", "").strip()
 
         if len(sanitized) != 16 or not sanitized.isdigit():

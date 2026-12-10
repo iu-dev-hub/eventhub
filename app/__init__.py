@@ -58,3 +58,5 @@ def create_app(test_config: dict | None = None) -> Flask:
         return jsonify(status="ok", version=VERSION)
 
     return app
+
+

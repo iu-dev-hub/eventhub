@@ -48,6 +48,7 @@ def lock_seats(seats, event_id=DEFAULT_EVENT_ID, now=None):
     # BEGIN IMMEDIATE: yazma kilidini hemen alır, eş zamanlı yarış durumunda
     # kilit alınıncaya kadar kısa süreli tekrar dener.
     import time
+
     for attempt in range(5):
         try:
             db.execute("BEGIN IMMEDIATE")
@@ -133,6 +134,21 @@ def unlock_seats(seats, event_id=DEFAULT_EVENT_ID, now=None):
         db.rollback()
         raise
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
     """Koltukların güncel durumlarını döner.
 
@@ -181,7 +197,6 @@ def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
         raise
 
 
-
 def _decide_payment(db, card_number, seats, event_id):
     """Ödeme kurallarını uygular, (success, message) döner.
 
@@ -219,7 +234,6 @@ def _decide_payment(db, card_number, seats, event_id):
             (event_id, code),
         )
     return True, charge_result["message"]
-
 
 
 _FAILED_ATTEMPTS = {}
@@ -408,9 +422,7 @@ def _export_log(db):
         }
         for row in rows
     ]
-    LOG_FILE.write_text(
-        json.dumps(logs, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    LOG_FILE.write_text(json.dumps(logs, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def get_user_tickets(user_id: int):
@@ -428,13 +440,15 @@ def get_user_tickets(user_id: int):
     tickets = []
     for row in rows:
         seats_data = json.loads(row["seats"]) if row["seats"] else []
-        tickets.append({
-            "reservation_id": row["reservation_id"],
-            "ticket_code": row["ticket_code"],
-            "status": row["status"],
-            "created_at": row["created_at"],
-            "amount": row["amount"],
-            "event_id": row["event_id"],
-            "seats": seats_data,
-        })
+        tickets.append(
+            {
+                "reservation_id": row["reservation_id"],
+                "ticket_code": row["ticket_code"],
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "amount": row["amount"],
+                "event_id": row["event_id"],
+                "seats": seats_data,
+            }
+        )
     return tickets

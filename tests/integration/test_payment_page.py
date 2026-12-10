@@ -2,7 +2,6 @@
 
 Test tasarımı: Arayüz yükleme, form alanları ve backend API entegrasyonu.
 """
-
 import pytest
 
 from app import create_app
@@ -63,9 +62,11 @@ def test_payment_page_api_integration_flow(client):
     assert lock_resp.get_json()["success"] is True
 
     # 2. Ödeme tamamlama isteği
-    pay_resp = client.post(
-        "/api/payment/pay", json={"cardNumber": "4242424242424242", "amount": 300, "seats": seats}
-    )
+    pay_resp = client.post("/api/payment/pay", json={
+        "cardNumber": "4242424242424242",
+        "amount": 300,
+        "seats": seats
+    })
     assert pay_resp.status_code == 200
     pay_data = pay_resp.get_json()
     assert pay_data["success"] is True
@@ -83,9 +84,11 @@ def test_payment_page_handles_failed_payment_flow(client):
     seats = ["C1"]
     client.post("/api/seats/lock", json={"seats": seats})
 
-    pay_resp = client.post(
-        "/api/payment/pay", json={"cardNumber": "0000000000000000", "amount": 150, "seats": seats}
-    )
+    pay_resp = client.post("/api/payment/pay", json={
+        "cardNumber": "0000000000000000",
+        "amount": 150,
+        "seats": seats
+    })
     assert pay_resp.status_code == 200
     data = pay_resp.get_json()
     assert data["success"] is False

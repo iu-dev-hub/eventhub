@@ -3,7 +3,6 @@
 Test tasarımı: Her test tek bir davranışı doğrular.
 Teknik: Durum geçişleri (locked → available, sold → değişmez, available → değişmez).
 """
-
 from datetime import datetime, timedelta
 
 import pytest
@@ -42,7 +41,6 @@ def _pay(app, seats, card="4242424242424242"):
 
 
 # --- unlock_seats: temel davranış ---
-
 
 def test_unlock_releases_locked_seat(app):
     """Kilitli koltuk başarıyla serbest bırakılır."""
@@ -93,7 +91,6 @@ def test_unlock_does_not_change_sold_seat_status(app):
 
 # --- unlock_seats: karışık listeler ---
 
-
 def test_unlock_releases_only_locked_seats_in_mixed_list(app):
     """Listede kilitli ve kilitsiz koltuklar varsa yalnızca kilitliler serbest bırakılır."""
     with app.app_context():
@@ -123,7 +120,6 @@ def test_unlock_returns_false_for_empty_list(app):
 
 
 # --- unlock_seats: süresi dolmuş kilitle etkileşim ---
-
 
 def test_unlock_releases_expired_lock_then_returns_false(app):
     """Süresi dolmuş kilit, unlock çağrısında 'available'a geçer
