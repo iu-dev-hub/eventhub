@@ -40,7 +40,8 @@ def _seed_event(
     )
     db.execute(
         "INSERT OR IGNORE INTO events "
-        "(id, title, category, venue_id, start_time, end_time, capacity, price, status, organizer_id) "
+        "(id, title, category, venue_id, start_time, end_time, "
+        "capacity, price, status, organizer_id) "
         "VALUES (?, ?, 'Konferans', 901, ?, ?, ?, 100.0, 'published', 901)",
         (
             event_id,
