@@ -296,7 +296,7 @@ Tablo: `venues` (`app/core/schema.sql`, TG-40). Sahibi team-events.
 | Alan | Tür | Kısıt | Açıklama |
 |---|---|---|---|
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Salon kimliği |
-| `name` | TEXT | NOT NULL, UNIQUE | Salon adı (en fazla 100 karakter, serviste kontrol edilir) |
+| `name` | TEXT | NOT NULL, UNIQUE | Salon adı (benzersiz; en fazla 100 karakter, serviste kontrol edilir) |
 | `address` | TEXT | NOT NULL | Salon adresi |
 | `capacity` | INTEGER | NOT NULL, `> 0` | Salon kapasitesi |
 
@@ -305,9 +305,6 @@ Salon JSON gösterimi (servis/uç nokta yanıtlarında kullanılan biçim):
 ```json
 {"id": 1, "name": "Salon A", "address": "Beyazıt, İstanbul", "capacity": 100}
 ```
-
-> `name` üzerindeki UNIQUE kısıtı Scrum Master tarafından netleştirilecektir; karar
-> değişirse bu bölüm güncellenir.
 
 ### 2.2 Salon oluşturma — `POST /events/venues` (TG-41)
 
@@ -382,9 +379,9 @@ Doğrulama kuralları: zorunlu alanlar, `capacity >= 1`, `capacity <= venues.cap
 | Tüketen | Gereken | Events'in sağladığı |
 |---|---|---|
 | Tickets | Etkinliğin kapasitesi, başlangıç zamanı (satış kapanışı, BR-3.3/3.7) | `events.id`, `events.capacity`, `events.start_time` |
-| Tickets | Etkinliğin satışa açık olup olmadığı | `events.status` (**öneri**, bkz. 2.4) |
+| Tickets | Etkinliğin satışa açık olup olmadığı | `events.status` (published kontrolü, bkz. 2.4) |
 | Payments | Etkinlik fiyatı, başlangıç zamanı (erken kayıt/iade, BR-4.1/4.4), ücretsiz mi | `events.price`, `events.start_time` |
-| Payments / raporlar | Etkinliği oluşturan organizatör (BR-4.7) | `events.organizer_id` (**öneri**, bkz. 2.4) |
+| Payments / raporlar | Etkinliği oluşturan organizatör (BR-4.7) | `events.organizer_id` ( bkz. 2.4) |
 
 `tickets.event_id` → `events.id` ilişkisidir. Tickets/Payments `events` tablosuna
 **yalnızca okuma** yapar; yazma yalnızca Events servislerindendir.
