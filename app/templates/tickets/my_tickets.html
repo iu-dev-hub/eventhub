@@ -7,7 +7,10 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h1 class="h3 mb-1" id="my-tickets-title">Biletlerim</h1>
-            <p class="text-muted mb-0">Satın aldığınız ve rezerve ettiğiniz tüm biletler.</p>
+            <p class="text-muted mb-0">Aldığınız ve ayırdığınız tüm biletler.</p>
+            <p class="small text-primary mt-1 mb-0" id="ticket-quota-summary">
+                Bilet hakkı: <strong id="total-active-tickets">0</strong> / 4
+            </p>
         </div>
         <a href="/" class="btn btn-outline-secondary">← Etkinliklere Dön</a>
     </div>
@@ -19,14 +22,15 @@
                 <i class="bi bi-ticket-perforated text-muted" style="font-size: 3rem;"></i>
             </div>
             <h4 class="h5 text-dark" id="no-tickets-message">Henüz kayıtlı biletiniz bulunmuyor</h4>
-            <p class="text-muted">İlginizi çeken etkinliklere göz atarak hemen bilet alabilirsiniz.</p>
+            <p class="text-muted">Etkinliklere göz atarak kalan kontenjan dahilinde en fazla 4 bilet ayırabilirsiniz.</p>
             <a href="/" class="btn btn-primary mt-2">Etkinlikleri Keşfet</a>
         </div>
     </div>
-    {% else %}
+    {% endif %}
+
     <div class="row row-cols-1 row-cols-md-2 g-4" id="tickets-list">
         {% for ticket in tickets %}
-        <div class="col">
+        <div class="col server-ticket-col" data-ticket-status="{{ ticket.status or '' }}">
             <div class="card h-100 shadow-sm border-0 border-start border-4 border-primary ticket-card">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-start mb-2">
@@ -54,7 +58,7 @@
                             <strong>Mekan:</strong> <span class="ticket-venue">{{ ticket.venue_name or 'Etkinlik Salonu' }}</span>
                         </li>
                         <li class="mb-1">
-                            <strong>Koltuklar:</strong> 
+                            <strong>Koltuklar:</strong>
                             <span class="ticket-seats font-monospace text-dark fw-bold">
                                 {% if ticket.seats is iterable and ticket.seats is not string %}
                                     {{ ticket.seats | join(', ') }}
@@ -78,6 +82,196 @@
         </div>
         {% endfor %}
     </div>
-    {% endif %}
 </div>
+
+<script>
+(() => {
+    const MAX_TICKETS = 4;
+    const DURATION_MS = 15 * 60 * 1000;
+    const EXPIRES_KEY = "eventhub_payment_expires_at";
+
+    const listEl = document.getElementById("tickets-list");
+    const emptyBox = document.getElementById("no-tickets-container");
+    const summaryCountEl = document.getElementById("total-active-tickets");
+    const summaryBox = document.getElementById("ticket-quota-summary");
+
+    if (!listEl) return;
+
+    function getOrCreateExpiresAt() {
+        const raw = sessionStorage.getItem(EXPIRES_KEY);
+        const parsed = parseInt(raw || "0", 10);
+        if (!Number.isNaN(parsed) && parsed > 0) {
+            return parsed;
+        }
+        const nextExpiry = Date.now() + DURATION_MS;
+        sessionStorage.setItem(EXPIRES_KEY, String(nextExpiry));
+        return nextExpiry;
+    }
+
+    function formatRemaining(ms) {
+        const totalSec = Math.max(0, Math.floor(ms / 1000));
+        const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+        const secs = String(totalSec % 60).padStart(2, "0");
+        return `${mins}:${secs}`;
+    }
+
+    function collectSessionReservedCount() {
+        let total = 0;
+        for (let i = 0; i < sessionStorage.length; i += 1) {
+            const key = sessionStorage.key(i);
+            if (!key) continue;
+            if (key.startsWith("eventhub_selected_tickets_") || key.startsWith("eventhub_tickets_v2_count_")) {
+                const val = parseInt(sessionStorage.getItem(key) || "0", 10);
+                if (!Number.isNaN(val) && val > 0) {
+                    total += val;
+                }
+            }
+        }
+        return Math.min(MAX_TICKETS, total);
+    }
+
+    function setQuotaLimitNote(isAtLimit) {
+        if (!summaryBox) return;
+        let limitNoteEl = document.getElementById("ticket-quota-limit-note");
+        if (!isAtLimit) {
+            if (limitNoteEl) limitNoteEl.remove();
+            return;
+        }
+        if (!limitNoteEl) {
+            limitNoteEl = document.createElement("span");
+            limitNoteEl.id = "ticket-quota-limit-note";
+            limitNoteEl.className = "text-danger";
+            limitNoteEl.textContent = " (En fazla 4 bilet sınırına ulaşıldı)";
+            summaryBox.appendChild(limitNoteEl);
+        }
+    }
+
+    function buildPendingCard(count) {
+        const col = document.createElement("div");
+        col.className = "col";
+        col.id = "pending-session-ticket-card";
+
+        const card = document.createElement("div");
+        card.className = "card h-100 shadow-sm border-0 border-start border-4 border-warning ticket-card";
+
+        const body = document.createElement("div");
+        body.className = "card-body";
+
+        const topRow = document.createElement("div");
+        topRow.className = "d-flex justify-content-between align-items-start mb-2";
+
+        const codeBadge = document.createElement("span");
+        codeBadge.className = "badge bg-warning text-dark text-uppercase font-monospace ticket-code";
+        codeBadge.textContent = "AYIRMA-BEKLIYOR";
+
+        const statusBadge = document.createElement("span");
+        statusBadge.className = "badge bg-warning text-dark status-badge";
+        statusBadge.id = "reserved-status-badge";
+        statusBadge.textContent = "Ayrıldı (ödeme bekleniyor)";
+
+        topRow.append(codeBadge, statusBadge);
+
+        const title = document.createElement("h5");
+        title.className = "card-title text-dark mb-2 ticket-event-title";
+        title.textContent = "Seçilen Etkinlik Biletleri";
+
+        const metaList = document.createElement("ul");
+        metaList.className = "list-unstyled text-muted small mb-3";
+
+        const qtyItem = document.createElement("li");
+        qtyItem.className = "mb-1";
+        const qtyLabel = document.createElement("strong");
+        qtyLabel.textContent = "Bilet Adedi:";
+        const qtyVal = document.createElement("span");
+        qtyVal.className = "text-dark fw-bold";
+        qtyVal.textContent = ` ${count} bilet`;
+        qtyItem.append(qtyLabel, qtyVal);
+
+        const timerItem = document.createElement("li");
+        timerItem.className = "mb-1";
+        const timerLabel = document.createElement("strong");
+        timerLabel.textContent = "Ödeme Süresi:";
+        const timerVal = document.createElement("span");
+        timerVal.className = "font-monospace text-dark fw-bold";
+        timerVal.id = "payment-countdown";
+        timerVal.textContent = "15:00";
+        timerItem.append(timerLabel, " ", timerVal);
+
+        metaList.append(qtyItem, timerItem);
+        body.append(topRow, title, metaList);
+
+        const footer = document.createElement("div");
+        footer.className = "card-footer bg-transparent border-top-0 d-flex justify-content-between align-items-center";
+
+        const footerNote = document.createElement("small");
+        footerNote.className = "text-muted";
+        footerNote.textContent = "Ayırma süresi 15 dakikadır";
+
+        const hintBadge = document.createElement("span");
+        hintBadge.className = "badge bg-light text-dark border";
+        hintBadge.id = "payment-timer-hint";
+        hintBadge.textContent = "Ödeme bekleniyor";
+
+        footer.append(footerNote, hintBadge);
+        card.append(body, footer);
+        col.appendChild(card);
+        return col;
+    }
+
+    const serverActiveCols = Array.from(document.querySelectorAll(".server-ticket-col")).filter((col) => {
+        const st = (col.dataset.ticketStatus || "").toLowerCase();
+        return st !== "cancelled" && st !== "refunded";
+    });
+
+    const sessionCount = collectSessionReservedCount();
+    const totalCount = Math.min(MAX_TICKETS, serverActiveCols.length + sessionCount);
+
+    if (summaryCountEl) {
+        summaryCountEl.textContent = String(totalCount);
+    }
+    setQuotaLimitNote(totalCount >= MAX_TICKETS);
+
+    if (sessionCount <= 0) {
+        sessionStorage.removeItem(EXPIRES_KEY);
+        if (emptyBox && serverActiveCols.length === 0) {
+            emptyBox.style.display = "";
+        }
+        return;
+    }
+
+    if (emptyBox) {
+        emptyBox.style.display = "none";
+    }
+
+    listEl.prepend(buildPendingCard(sessionCount));
+
+    const timerTextEl = document.getElementById("payment-countdown");
+    const statusBadgeEl = document.getElementById("reserved-status-badge");
+    const hintEl = document.getElementById("payment-timer-hint");
+    const expiresAt = getOrCreateExpiresAt();
+
+    const tick = () => {
+        const remaining = expiresAt - Date.now();
+        if (!timerTextEl) return;
+
+        if (remaining <= 0) {
+            timerTextEl.textContent = "00:00";
+            if (statusBadgeEl) {
+                statusBadgeEl.textContent = "Ayırma Süresi Doldu";
+                statusBadgeEl.className = "badge bg-secondary status-badge";
+            }
+            if (hintEl) {
+                hintEl.textContent = "Süre doldu";
+            }
+            clearInterval(intervalId);
+            return;
+        }
+
+        timerTextEl.textContent = formatRemaining(remaining);
+    };
+
+    tick();
+    const intervalId = setInterval(tick, 1000);
+})();
+</script>
 {% endblock %}

@@ -1,12 +1,32 @@
-
 /* ========================================
-   EVENTHUB - ETKİNLİK DETAYI
+   EVENTHUB - ETKİNLİK DETAYI & BİLETLERİM
    ======================================== */
 
-.event-detail {
+:root {
+    --ticket-card-px: 32px;
+    --ticket-card-px-tablet: 22px;
+    --ticket-card-px-mobile: 16px;
+    --ticket-accent: #2b3a67;
+    --ticket-accent-hover: #1e294b;
+    --ticket-border: #dfe5ee;
+    --ticket-surface: #ffffff;
+    --ticket-muted: #64748b;
+}
+
+.event-detail,
+.my-tickets {
     width: 100%;
     max-width: 900px;
-    margin: 24px auto 48px;
+    margin: 0 auto 48px;
+    box-sizing: border-box;
+}
+
+.event-detail {
+    margin-top: 24px;
+}
+
+.my-tickets {
+    padding: 0;
 }
 
 .back-link {
@@ -36,25 +56,33 @@
 .event-card {
     overflow: hidden;
     padding: 0;
-    background: #ffffff;
-    border: 1px solid #dfe5ee;
+    background: var(--ticket-surface);
+    border: 1px solid var(--ticket-border);
     border-radius: 14px;
     box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
 }
 
+.event-card > :not(.ticket-panel) {
+    margin-right: var(--ticket-card-px);
+    margin-left: var(--ticket-card-px);
+}
+
 .event-card .event-label {
-    margin: 28px 32px 14px;
+    display: inline-block;
+    margin-top: 28px;
+    margin-bottom: 14px;
     padding: 6px 11px;
     border-radius: 5px;
     background: #edf2ff;
-    color: #2b3a67;
+    color: var(--ticket-accent);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
 }
 
 .event-card h1 {
-    margin: 0 32px 14px;
+    margin-top: 0;
+    margin-bottom: 14px;
     color: #1e293b;
     font-size: clamp(26px, 4vw, 34px);
     font-weight: 750;
@@ -63,8 +91,9 @@
 }
 
 .event-description {
-    margin: 0 32px;
-    color: #64748b;
+    margin-top: 0;
+    margin-bottom: 0;
+    color: var(--ticket-muted);
     font-size: 15px;
     line-height: 1.8;
     overflow-wrap: anywhere;
@@ -76,7 +105,8 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
-    margin: 26px 32px;
+    margin-top: 26px !important;
+    margin-bottom: 26px !important;
     padding: 20px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
@@ -97,22 +127,21 @@
     font-size: 13px;
 }
 
-/* Kontenjan alanı */
+/* Kontenjan ve bekleme listesi */
 
 .ticket-panel {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 24px;
-    margin-top: 0;
-    padding: 24px 32px;
+    padding: 24px var(--ticket-card-px);
     background: #f1f5f9;
     border-top: 1px solid #e2e8f0;
 }
 
 .ticket-label {
     margin: 0 0 8px;
-    color: #64748b;
+    color: var(--ticket-muted);
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.04em;
@@ -127,30 +156,60 @@
 }
 
 .ticket-count span {
-    color: #64748b;
+    color: var(--ticket-muted);
     font-size: 14px;
     font-weight: 500;
 }
 
+.ticket-limit-info {
+    margin: 8px 0 0;
+    color: #475569;
+    font-size: 13px;
+}
+
+.waitlist-box {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid #f59e0b;
+    border-radius: 8px;
+    background: #fffbeb;
+}
+
+.sold-out-notice {
+    margin: 0 0 8px;
+    font-weight: 600;
+    color: #92400e;
+}
+
+.waitlist-feedback {
+    margin: 8px 0 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
 /* Butonlar */
 
-.ticket-button {
-    min-width: 160px;
-    padding: 13px 22px;
-    border: 1px solid #2b3a67;
-    border-radius: 7px;
-    background: #2b3a67;
-    color: #ffffff;
+.ticket-button,
+.cancel-ticket-button {
     font-family: inherit;
-    font-size: 14px;
     font-weight: 700;
     cursor: pointer;
     transition: background 0.2s ease, border-color 0.2s ease;
 }
 
+.ticket-button {
+    min-width: 160px;
+    padding: 13px 22px;
+    border: 1px solid var(--ticket-accent);
+    border-radius: 7px;
+    background: var(--ticket-accent);
+    color: var(--ticket-surface);
+    font-size: 14px;
+}
+
 .ticket-button:hover:not(:disabled) {
-    background: #1e294b;
-    border-color: #1e294b;
+    background: var(--ticket-accent-hover);
+    border-color: var(--ticket-accent-hover);
 }
 
 .ticket-button:focus-visible,
@@ -166,17 +225,7 @@
     cursor: not-allowed;
 }
 
-/* ========================================
-   EVENTHUB - BİLETLERİM
-   ======================================== */
-
-.my-tickets {
-    width: 100%;
-    max-width: 900px;
-    margin: 0 auto 48px;
-    padding: 0;
-    box-sizing: border-box;
-}
+/* Biletlerim */
 
 .my-tickets-header {
     margin-bottom: 22px;
@@ -188,7 +237,7 @@
     padding: 6px 10px;
     border-radius: 5px;
     background: #edf2ff;
-    color: #2b3a67;
+    color: var(--ticket-accent);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.07em;
@@ -204,7 +253,7 @@
 
 .my-tickets-header > p:last-child {
     margin: 0;
-    color: #64748b;
+    color: var(--ticket-muted);
     font-size: 14px;
     line-height: 1.7;
 }
@@ -215,13 +264,17 @@
     gap: 16px;
 }
 
+.ticket-timers {
+    margin-bottom: 1rem;
+}
+
 /* Bilet kartı */
 
 .user-ticket-card {
     min-width: 0;
     padding: 22px 24px;
-    background: #ffffff;
-    border: 1px solid #dfe5ee;
+    background: var(--ticket-surface);
+    border: 1px solid var(--ticket-border);
     border-radius: 11px;
     box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -230,6 +283,10 @@
 .user-ticket-card:hover {
     border-color: #c4cddd;
     box-shadow: 0 7px 20px rgba(15, 23, 42, 0.07);
+}
+
+.user-ticket-card--pending {
+    border-left: 4px solid #f59e0b;
 }
 
 .user-ticket-info {
@@ -258,13 +315,18 @@
 
 .user-ticket-meta p {
     margin: 4px 0 10px;
-    color: #64748b;
+    color: var(--ticket-muted);
     font-size: 13px;
     overflow-wrap: anywhere;
 }
 
 .user-ticket-meta strong {
     color: #475569;
+}
+
+.ticket-clock {
+    font-family: monospace;
+    font-weight: 700;
 }
 
 /* Bilet durumu ve iptal alanı */
@@ -322,18 +384,19 @@
     padding: 9px 14px;
     border: 1px solid #cbd5e1;
     border-radius: 6px;
-    background: #ffffff;
+    background: var(--ticket-surface);
     color: #9f3030;
-    font-family: inherit;
     font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background 0.2s ease, border-color 0.2s ease;
 }
 
-.cancel-ticket-button:hover {
+.cancel-ticket-button:hover:not(:disabled) {
     background: #fff5f5;
     border-color: #d99a9a;
+}
+
+.cancel-ticket-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 /* Bilet bulunmadığında */
@@ -354,7 +417,7 @@
 
 .empty-tickets p {
     margin: 0;
-    color: #64748b;
+    color: var(--ticket-muted);
     font-size: 14px;
     line-height: 1.7;
 }
@@ -368,26 +431,29 @@
         margin: 16px auto 32px;
     }
 
+    .event-card > :not(.ticket-panel) {
+        margin-right: var(--ticket-card-px-tablet);
+        margin-left: var(--ticket-card-px-tablet);
+    }
+
     .event-card .event-label {
-        margin: 22px 22px 12px;
+        margin-top: 22px;
+        margin-bottom: 12px;
     }
 
     .event-card h1 {
-        margin-right: 22px;
-        margin-left: 22px;
         font-size: 27px;
     }
 
     .event-description {
-        margin-right: 22px;
-        margin-left: 22px;
         font-size: 14px;
     }
 
     .event-info {
         grid-template-columns: minmax(0, 1fr);
         gap: 14px;
-        margin: 22px;
+        margin-top: 22px !important;
+        margin-bottom: 22px !important;
         padding: 16px;
     }
 
@@ -402,7 +468,8 @@
         font-size: 34px;
     }
 
-    .ticket-button {
+    .ticket-button,
+    .cancel-ticket-button {
         width: 100%;
     }
 
@@ -431,35 +498,25 @@
         align-items: flex-start;
         flex-direction: column;
     }
-
-    .cancel-ticket-button {
-        width: 100%;
-    }
 }
 
 @media (max-width: 420px) {
-    .event-card .event-label {
-        margin-right: 16px;
-        margin-left: 16px;
+    .event-card > :not(.ticket-panel) {
+        margin-right: var(--ticket-card-px-mobile);
+        margin-left: var(--ticket-card-px-mobile);
     }
 
     .event-card h1 {
-        margin-right: 16px;
-        margin-left: 16px;
         font-size: 24px;
     }
 
-    .event-description {
-        margin-right: 16px;
-        margin-left: 16px;
-    }
-
     .event-info {
-        margin: 18px 16px;
+        margin-top: 18px !important;
+        margin-bottom: 18px !important;
     }
 
     .ticket-panel {
-        padding: 18px 16px;
+        padding: 18px var(--ticket-card-px-mobile);
     }
 
     .user-ticket-card {

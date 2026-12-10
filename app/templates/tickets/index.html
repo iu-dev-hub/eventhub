@@ -231,6 +231,34 @@
         sessionStorage.setItem(waitlistKey, "1");
     }
 
+    function setWaitlistMessage(message, isError = false) {
+        if (!waitlistFeedback) return;
+        waitlistFeedback.textContent = message;
+        waitlistFeedback.style.color = isError ? "#b91c1c" : "#065f46";
+    }
+
+    function setLimitSummary(selected, remainingAllowance) {
+        limitInfoEl.textContent = "";
+
+        const prefix = document.createTextNode(
+            "En fazla " + MAX_TICKETS_PER_USER + " bilet seçebilirsiniz. Seçili bilet: "
+        );
+
+        let countStrong = document.getElementById("selected-ticket-count");
+        if (!countStrong) {
+            countStrong = document.createElement("strong");
+            countStrong.id = "selected-ticket-count";
+        }
+        countStrong.textContent = String(selected);
+
+        const middle = document.createTextNode(" / " + MAX_TICKETS_PER_USER + " (Kalan ayırma hakkı: ");
+        const allowanceStrong = document.createElement("strong");
+        allowanceStrong.textContent = String(remainingAllowance);
+
+        const suffix = document.createTextNode(")");
+        limitInfoEl.append(prefix, countStrong, middle, allowanceStrong, suffix);
+    }
+
     let entries = readEntries();
     let selectedCount = forceSoldOut ? 0 : readCount();
 
@@ -255,10 +283,27 @@
         return `${mm}:${ss}`;
     }
 
+    function createLabeledLine(labelText, valueText, isMonospace = false, extraClass = "") {
+        const p = document.createElement("p");
+        const strong = document.createElement("strong");
+        strong.textContent = labelText;
+
+        const span = document.createElement("span");
+        span.textContent = valueText;
+        if (extraClass) span.className = extraClass;
+        if (isMonospace) {
+            span.style.fontFamily = "monospace";
+            span.style.fontWeight = "700";
+        }
+
+        p.append(strong, " ", span);
+        return p;
+    }
+
     function rebuildCards() {
         if (!timersContainer) return;
         timersContainer.style.display = "block";
-        timersContainer.innerHTML = "";
+        timersContainer.replaceChildren();
 
         entries.forEach((entry, idx) => {
             const article = document.createElement("article");
@@ -268,29 +313,43 @@
             article.style.marginBottom = "12px";
             article.dataset.entryId = entry.id;
 
-            article.innerHTML = `
-                <div class="user-ticket-info">
-                    <div>
-                        <p class="ticket-label">ETKİNLİK</p>
-                        <h3>${eventTitle} — Bilet #${idx + 1}</h3>
-                    </div>
-                    <div class="user-ticket-meta">
-                        <p>
-                            <strong>Ödeme Süresi:</strong>
-                            <span class="ticket-clock" style="font-family: monospace; font-weight: 700;">15:00</span>
-                        </p>
-                        <p>Ayırma süresi 15 dakikadır.</p>
-                    </div>
-                </div>
-                <div class="user-ticket-footer">
-                    <div>
-                        <p class="ticket-label">BİLET DURUMU</p>
-                        <span class="ticket-status status-reserved ticket-badge">
-                            Ayrıldı (ödeme bekleniyor)
-                        </span>
-                    </div>
-                </div>
-            `;
+            const infoDiv = document.createElement("div");
+            infoDiv.className = "user-ticket-info";
+
+            const titleWrapper = document.createElement("div");
+            const eventLabel = document.createElement("p");
+            eventLabel.className = "ticket-label";
+            eventLabel.textContent = "ETKİNLİK";
+
+            const heading = document.createElement("h3");
+            heading.textContent = `${eventTitle} — Bilet #${idx + 1}`;
+            titleWrapper.append(eventLabel, heading);
+
+            const metaDiv = document.createElement("div");
+            metaDiv.className = "user-ticket-meta";
+            const clockLine = createLabeledLine("Ödeme Süresi:", "15:00", true, "ticket-clock");
+            const noteLine = document.createElement("p");
+            noteLine.textContent = "Ayırma süresi 15 dakikadır.";
+            metaDiv.append(clockLine, noteLine);
+
+            infoDiv.append(titleWrapper, metaDiv);
+
+            const footerDiv = document.createElement("div");
+            footerDiv.className = "user-ticket-footer";
+
+            const statusWrapper = document.createElement("div");
+            const statusLabel = document.createElement("p");
+            statusLabel.className = "ticket-label";
+            statusLabel.textContent = "BİLET DURUMU";
+
+            const badge = document.createElement("span");
+            badge.className = "ticket-status status-reserved ticket-badge";
+            badge.textContent = "Ayrıldı (ödeme bekleniyor)";
+
+            statusWrapper.append(statusLabel, badge);
+            footerDiv.appendChild(statusWrapper);
+
+            article.append(infoDiv, footerDiv);
             timersContainer.appendChild(article);
         });
     }
@@ -334,7 +393,9 @@
         if (isJoinedWaitlist()) {
             joinWaitlistBtn.disabled = true;
             joinWaitlistBtn.textContent = "Bekleme Listesindesiniz";
-            waitlistFeedback.textContent = "Bekleme listesine kaydınız alındı.";
+            if (!waitlistFeedback.textContent) {
+                setWaitlistMessage("Bekleme listesine kaydınız alındı.");
+            }
         } else {
             joinWaitlistBtn.disabled = false;
             joinWaitlistBtn.textContent = "Bekleme Listesine Katıl";
@@ -355,7 +416,8 @@
             remainingQuotaEl.textContent = String(effectiveQuota);
         }
 
-        selectedCountEl.textContent = String(selectedCount);
+        const currentSelectedEl = document.getElementById("selected-ticket-count") || selectedCountEl;
+        currentSelectedEl.textContent = String(selectedCount);
         rebuildCards();
         refreshClocks();
 
@@ -376,10 +438,15 @@
 
         if (remainingAllowance <= 0) {
             buyBtn.disabled = true;
-            limitInfoEl.textContent = "En fazla " + MAX_TICKETS_PER_USER + " bilet sınırına ulaştınız (mevcut/seçili: " + (selectedCount + serverActiveCount) + ").";
+            limitInfoEl.textContent =
+                "En fazla " +
+                MAX_TICKETS_PER_USER +
+                " bilet sınırına ulaştınız (mevcut/seçili: " +
+                (selectedCount + serverActiveCount) +
+                ").";
         } else {
             buyBtn.disabled = false;
-            limitInfoEl.innerHTML = "En fazla 4 bilet seçebilirsiniz. Seçili bilet: <strong>" + selectedCount + "</strong> / 4 (Kalan ayırma hakkı: <strong>" + remainingAllowance + "</strong>)";
+            setLimitSummary(selectedCount, remainingAllowance);
         }
     }
 
@@ -406,10 +473,12 @@
 
     joinWaitlistBtn?.addEventListener("click", async () => {
         if (isJoinedWaitlist()) {
+            setWaitlistMessage("Bekleme listesine kaydınız alındı.");
             syncWaitlistUI(true);
             return;
         }
 
+        const previousText = joinWaitlistBtn.textContent;
         joinWaitlistBtn.disabled = true;
         joinWaitlistBtn.textContent = "Kaydediliyor...";
 
@@ -423,32 +492,35 @@
                 body: JSON.stringify({ event_id: eventId })
             });
 
-            if (res.ok) {
+            if (res.ok || res.status === 409) {
                 markJoinedWaitlist();
-                if (waitlistFeedback) {
-                    waitlistFeedback.textContent = "Bekleme listesine eklendiniz.";
-                }
+                setWaitlistMessage(
+                    res.status === 409
+                        ? "Bekleme listesine kaydınız alındı."
+                        : "Bekleme listesine eklendiniz."
+                );
                 syncWaitlistUI(true);
                 return;
             }
 
-            if (res.status === 409) {
-                markJoinedWaitlist();
-                if (waitlistFeedback) {
-                    waitlistFeedback.textContent = "Bekleme listesine kaydınız alındı.";
+            let errorText = "Bekleme listesine kaydolunamadı. Lütfen tekrar deneyin.";
+            try {
+                const payload = await res.json();
+                if (payload && typeof payload.message === "string" && payload.message.trim()) {
+                    errorText = payload.message.trim();
                 }
-                syncWaitlistUI(true);
-                return;
+            } catch (_) {
+                // JSON gövdesi yoksa varsayılan hata mesajı kullanılır
             }
+
+            joinWaitlistBtn.disabled = false;
+            joinWaitlistBtn.textContent = previousText || "Bekleme Listesine Katıl";
+            setWaitlistMessage(errorText, true);
         } catch (_) {
-            // Backend endpoint henüz hazır değilse arayüz durumunu kilitler
+            joinWaitlistBtn.disabled = false;
+            joinWaitlistBtn.textContent = previousText || "Bekleme Listesine Katıl";
+            setWaitlistMessage("Bağlantı hatası oluştu. Lütfen tekrar deneyin.", true);
         }
-
-        markJoinedWaitlist();
-        if (waitlistFeedback) {
-            waitlistFeedback.textContent = "Bekleme listesine eklendiniz.";
-        }
-        syncWaitlistUI(true);
     });
 
     renderView();
