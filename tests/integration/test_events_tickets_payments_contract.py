@@ -6,7 +6,6 @@ import pytest
 from app.core.db import get_db
 from app.events import services
 
-
 pytestmark = pytest.mark.integration
 
 
@@ -37,12 +36,23 @@ def test_published_event_exposes_tickets_payments_contract(app):
         event = services.get_event_detail(db, 307)
 
         assert event is not None
+
+        # Tickets / Payments için gerekli alanlar
         assert event["id"] == 307
         assert event["capacity"] == 80
         assert event["start_time"] == "2027-06-15T10:00"
         assert event["price"] == 150
         assert event["status"] == "published"
         assert event["organizer_id"] == 307
+
+        # Etkinlik ve salon detayları
+        assert event["title"] == "TG-307 Test Etkinliği"
+        assert event["category"] == "Eğitim"
+        assert event["venue_id"] == 307
+        assert event["end_time"] == "2027-06-15T12:00"
+        assert event["venue_name"] == "TG-307 Test Salonu"
+        assert event["venue_address"] == "Test Adresi"
+        assert event["venue_capacity"] == 100
 
 
 def test_cancelled_event_not_publicly_available(app):
@@ -69,9 +79,15 @@ def test_cancelled_event_not_publicly_available(app):
         )
         db.commit()
 
+        # İptal edilen etkinlik anonim kullanıcıya gösterilmemeli.
         public_event = services.get_event_detail(db, 308)
+
+        # Etkinlik sahibi iptal edilen etkinliğini görebilmeli.
         owner_event = services.get_event_detail(
-            db, 308, user_id=308, user_role="organizer"
+            db,
+            308,
+            user_id=308,
+            user_role="organizer",
         )
 
         assert public_event is None
