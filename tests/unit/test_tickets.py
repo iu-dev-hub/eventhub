@@ -19,7 +19,7 @@ def _seed_event(db, event_id):
     db.execute(
         "INSERT INTO events (id, title, category, venue_id, start_time, end_time, "
         "capacity, price, status, organizer_id) "
-        "VALUES (?, 'Test', 'Eğitim', 1, '2026-12-01T10:00', '2026-12-01T12:00', 50, 0, "
+        "VALUES (?, 'Test', 'Eğitim', 1, '2027-12-01T10:00', '2027-12-01T12:00', 50, 0, "
         "'published', 1)",
         (event_id,),
     )
@@ -132,3 +132,29 @@ def test_cannot_join_waitlist_twice(app, monkeypatch):
         # İlk katılım başarılı olmalı (gerçek DB yerine mock ile)
         # Not: Gerçek test için waitlist tablosu gerekir
         pass  # Şimdilik iskelet
+
+def test_sales_closed_one_hour_before_event(app):
+    """BR-3.3: Etkinlik başlangıcına 1 saatten az kaldıysa satış engellenmeli."""
+    with app.app_context():
+        db = get_db()
+        # 30 dakika sonra başlayacak etkinlik ekle
+        soon = (datetime.now(timezone.utc) + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
+        db.execute(
+            "INSERT OR IGNORE INTO venues (id, name, address, capacity) VALUES (99, 'Test', 'Addr', 100)"
+        )
+        db.execute(
+            "INSERT OR IGNORE INTO users (id, email, password_hash, role) VALUES (99, 't@test.com', 'x', 'organizer')"
+        )
+        db.execute(
+            """
+            INSERT INTO events (id, title, category, venue_id, start_time, end_time,
+                                capacity, price, status, organizer_id)
+            VALUES (99, 'Soon', 'Test', 99, ?, ?, 50, 0, 'published', 99)
+            """,
+            (soon, soon),
+        )
+        db.commit()
+
+        with pytest.raises(ValueError) as exc:
+            services.validate_sales_open(99)
+        assert "1 saat" in str(exc.value) or "kapanmıştır" in str(exc.value)
