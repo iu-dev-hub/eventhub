@@ -84,7 +84,9 @@ def _styled_text_field(
     )
 
 
-def _resolve_page(event: Optional[ft.ControlEvent], fallback_page: Optional[ft.Page]) -> Optional[ft.Page]:
+def _resolve_page(
+    event: Optional[ft.ControlEvent], fallback_page: Optional[ft.Page]
+) -> Optional[ft.Page]:
     if fallback_page is not None:
         return fallback_page
     if event is not None and getattr(event, "control", None) is not None:
@@ -175,7 +177,9 @@ def build_login_view(
                     alignment=ft.MainAxisAlignment.CENTER,
                     spacing=8,
                     controls=[
-                        ft.Icon(ft.Icons.EVENT_AVAILABLE, color=DEFAULT_THEME.colors.primary, size=32),
+                        ft.Icon(
+                            ft.Icons.EVENT_AVAILABLE, color=DEFAULT_THEME.colors.primary, size=32
+                        ),
                         ft.Text(
                             DEFAULT_THEME.name,
                             size=26,
@@ -199,7 +203,11 @@ def build_login_view(
                     controls=[go_register_button],
                 ),
                 ft.Text(
-                    "Demo: users.json içindeki e-posta ile giriş yapabilirsiniz "
+                    "Demo: users.json içindeki e-posta ile giriş yapabilirsiniz\n"
+                    "Organizatör: ahmet@igdir.edu.tr\n"
+                    "Katılımcı: ayse@igdir.edu.tr\n"
+                    "Katılımcı: mehmet@igdir.edu.tr\n"
+                    "Katılımcı: fatma@igdir.edu.tr\n"
                     "(şifre '1234' hatalı kabul edilir).",
                     size=11,
                     color=DEFAULT_THEME.colors.text_secondary,
@@ -247,7 +255,7 @@ def build_register_view(
     )
     email_field = _styled_text_field(
         label="E-posta Adresi",
-        hint_text="ornek@itu.edu.tr",
+        hint_text="ornek@igdir.edu.tr",
         prefix_icon=ft.Icons.EMAIL_OUTLINED,
         keyboard_type=ft.KeyboardType.EMAIL,
     )
@@ -274,7 +282,10 @@ def build_register_view(
             controls=[
                 ft.Icon(ft.Icons.INFO_OUTLINE, color=DEFAULT_THEME.colors.info, size=18),
                 ft.Text(
-                    "Organizatör hesapları yönetici onayından sonra etkinlik oluşturabilir (BR-1.5).",
+                    (
+                        "Organizatör hesapları yönetici onayından sonra "
+                        "etkinlik oluşturabilir (BR-1.5)."
+                    ),
                     size=12,
                     color=DEFAULT_THEME.colors.secondary,
                     expand=True,

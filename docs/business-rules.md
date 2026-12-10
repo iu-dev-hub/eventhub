@@ -1,4 +1,4 @@
-# İhtiyaç Dokümanı (Business Rules) — Sürüm 1.1
+# İhtiyaç Dokümanı (Business Rules) — Sürüm 1.3
 
 **EventHub**
 Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
@@ -40,7 +40,7 @@ Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
 
 ## BR-3. Bilet ve kontenjan (team-tickets)
 
-- **BR-3.1** Bir kullanıcı bir etkinlik için en fazla **4** bilet alabilir.
+- **BR-3.1** Bir kullanıcı bir etkinlik için en fazla **2** bilet alabilir.
 - **BR-3.2** Kontenjan dolduğunda bilet satışı durur; kullanıcı bekleme listesine katılabilir.
 - **BR-3.3** Bilet satışı, etkinlik başlangıcından **1 saat** önce kapanır.
 - **BR-3.4** Biletini iptal eden kullanıcının yeri, bekleme listesindeki ilk kişiye teklif edilir.
@@ -90,8 +90,16 @@ Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
 
 ## Kapsam dışı (bu dönem)
 
-Mobil uygulama, gerçek ödeme altyapısı, e-posta veya SMS gönderimi, koltuk numaralı
-salonlar, harita entegrasyonu. Bildirimler yalnızca platform içinde gösterilir.
+Gerçek ödeme altyapısı, e-posta veya SMS gönderimi, koltuk numaralı salonlar,
+harita entegrasyonu. Bildirimler yalnızca platform içinde gösterilir.
+
+> **Kapsama alınanlar (Sürüm 1.3):**
+> - **Mobil uygulama** kapsama alınmıştır (Hafta 3'te kurulan team-mobile). Mobil
+>   uygulama yalnızca sunucunun `/api` uç noktalarını kullanır; iş kuralları sunucuda
+>   uygulanır ve bu dokümandaki kurallar mobil için de aynen geçerlidir.
+> - **Koltuk:** [KARAR: Koltuk numaralı salonlar kapsam dışı kalıyor mu, yoksa
+>   team-payments'ın koltuk seçimi/kilitleme altyapısı kapsama mı alınıyor?
+>   Karar verildikten sonra bu maddeyi yazın.]
 
 ## Değişiklik geçmişi
 
@@ -99,3 +107,5 @@ salonlar, harita entegrasyonu. Bildirimler yalnızca platform içinde gösterili
 |---|---|---|---|
 | 1.0 | | İlk sürüm | Müşteri açılış toplantısı |
 | 1.1 | 2026-11-06 | BR-1.7, BR-1.8, BR-1.9 eklendi: Detay sayfası, sayfa navigasyonu ve öğrenci doğrulama | team-accounts (Müşteri görüşmesi) |
+| 1.2 | 2026-11-27 | BR-3.1 bilet sınırı ürün ekibi notu doğrultusunda 2 olarak güncellendi | team-mobile / PO onayı (TG-184) |
+| 1.3 | 2026-12-04 | Mobil uygulama kapsama alındı; koltuk kararı eklendi; başlıktaki sürüm numarası düzeltildi | Müşteri (öğretim üyesi) |

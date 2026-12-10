@@ -21,9 +21,11 @@ from app.accounts.services import (
     change_password,
     create_password_reset_token,
     get_user_by_id,
+    list_approved_organizers,
     list_pending_organizers,
     register_user,
     reset_password_with_token,
+    revoke_organizer,
     update_notification_preferences,
     update_user_profile,
 )
@@ -216,10 +218,18 @@ def logout():
 
     Responses:
         200 OK: Session successfully terminated.
+        303 See Other: HTML client redirected to the login page after logout.
     """
     if request.method == "GET":
         return render_template("accounts/logout_confirm.html")
     session.clear()
+    if (
+        request.accept_mimetypes.best_match(
+            ["application/json", "text/html"], default="application/json"
+        )
+        == "text/html"
+    ):
+        return redirect(url_for("accounts.login"), code=303)
     return jsonify({"message": "Oturum başarıyla kapatıldı."}), 200
 
 
@@ -297,6 +307,7 @@ def admin_organizers():
     return render_template(
         "accounts/admin_organizers.html",
         organizers=list_pending_organizers(),
+        approved_organizers=list_approved_organizers(),
         csrf_token=organizer_approval_csrf_token(),
     )
 
@@ -325,6 +336,34 @@ def approve_organizer_route(user_id):
         db.rollback()
         return jsonify({"error": "Onay kaydedilemedi. Lütfen tekrar deneyin."}), 503
     flash("Organizatör onaylandı." if changed else "Organizatör zaten onaylı.", "success")
+    return redirect(url_for("accounts.admin_organizers"), code=303)
+
+
+@bp.route("/admin/organizers/<int:user_id>/revoke", methods=["POST"])
+@role_required("admin")
+def revoke_organizer_route(user_id):
+    """BR-1.5 / TG-222: Onayı oturum ve güncel admin rolüyle güvenle kaldırır."""
+    denied = _current_admin_access_error()
+    if denied:
+        return denied
+    if not valid_organizer_approval_csrf(request.form.get("csrf_token")):
+        return jsonify(
+            {"error": "Güvenlik doğrulaması başarısız. Sayfayı yenileyip tekrar deneyin."}
+        ), 403
+    db = get_db()
+    try:
+        changed = revoke_organizer(user_id, session["user_id"])
+        db.commit()
+    except PermissionError as exc:
+        db.rollback()
+        return jsonify({"error": str(exc)}), 403
+    except LookupError as exc:
+        db.rollback()
+        return jsonify({"error": str(exc)}), 404
+    except sqlite3.Error:
+        db.rollback()
+        return jsonify({"error": "Onay kaldırılamadı. Lütfen tekrar deneyin."}), 503
+    flash("Organizatör onayı kaldırıldı." if changed else "Organizatör zaten onaysız.", "success")
     return redirect(url_for("accounts.admin_organizers"), code=303)
 
 

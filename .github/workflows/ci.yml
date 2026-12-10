@@ -1,11 +1,13 @@
 # Continuous Integration
 # Her pull request'te ve main dalına her birleştirmede çalışır.
-# Bu iş başarısız olursa (kırmızı) PR birleştirilemez (ruleset).
+# Zorunlu (required) işlerden biri başarısız olursa (kırmızı) PR birleştirilemez (ruleset).
 #
-# CI dönem boyunca büyüyecek:
-#   Hafta 5: statik analiz (ruff)      -> Statik test konusu
-#   Hafta 7: uçtan uca testler (E2E)   -> Playwright konusu
-#   Hafta 9: kapsama eşiği (coverage)  -> Beyaz kutu testi konusu
+# Kalite kapıları:
+#   Hafta 1: birim + entegrasyon testleri  -> "Unit and integration tests"
+#   Hafta 5: statik analiz (ruff)          -> "Static analysis (ruff)"
+#   Hafta 7: uçtan uca testler (E2E)       -> "End-to-end tests (Playwright)"
+#   Hafta 9: kapsama eşiği %70             -> "Unit and integration tests" içinde
+#            (eşik pyproject.toml'da: [tool.coverage.report] fail_under = 70)
 name: CI
 
 on:
@@ -15,6 +17,7 @@ on:
 
 jobs:
   test:
+    # Bu adı değiştirmeyin: ruleset'teki zorunlu kontrol bu ada bağlıdır.
     name: Unit and integration tests
     runs-on: ubuntu-latest
     steps:
@@ -24,5 +27,43 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Run unit and integration tests
-        run: pytest tests/unit tests/integration
+      - name: Run unit and integration tests with coverage
+        run: pytest tests/unit tests/integration --cov --cov-report=term-missing
+
+  lint:
+    name: Static analysis (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run ruff
+        # --output-format=github: uyarılar PR'daki "Files changed" ekranında satırın yanında görünür.
+        run: ruff check . --output-format=github
+
+  e2e:
+    name: End-to-end tests (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Run E2E tests
+        run: pytest tests/e2e --tracing=retain-on-failure
+      - name: Upload Playwright traces
+        # Başarısız bir testin adım adım kaydı: Actions sayfasından indirip
+        # https://trace.playwright.dev adresinde açabilirsiniz.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7

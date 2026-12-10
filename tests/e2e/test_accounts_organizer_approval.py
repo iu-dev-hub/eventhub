@@ -65,7 +65,7 @@ def test_admin_approves_pending_organizer_in_browser(page, app, approval_site, t
     page.get_by_role("link", name="Organizatör Onayları").click()
     expect(page).to_have_url(f"{url}{APPROVAL_PAGE}")
     expect(page.get_by_role("heading", name="Organizatör Onayları")).to_be_visible()
-    expect(page.locator(".organizer-approval-card")).to_have_count(1)
+    expect(page.locator("#pending-organizers .organizer-approval-card")).to_have_count(1)
     approve = page.get_by_role("button", name="pending@example.com hesabını onayla")
     expect(approve).to_be_visible()
     page.screenshot(path=tmp_path / "tg186-before-approval.png")
@@ -87,6 +87,45 @@ def test_admin_approves_pending_organizer_in_browser(page, app, approval_site, t
     page.locator('form[action="/accounts/logout"] button[type="submit"]').click()
     response = page.goto(f"{url}{APPROVAL_PAGE}")
     assert response.status == 401
+
+
+@pytest.mark.parametrize("width", [320, 1280])
+def test_admin_revokes_approval_in_responsive_browser(page, app, approval_site, tmp_path, width):
+    """BR-1.5 / TG-222: Mevcut arayüzde kaldırma ve yeniden onaylama."""
+    url, users = approval_site
+    page.set_viewport_size({"width": width, "height": 900})
+    before = approval_values(app)
+    sign_in(page, url, "admin")
+    page.goto(f"{url}{APPROVAL_PAGE}")
+    revoke = page.get_by_role("button", name="approved@example.com hesabının onayını kaldır")
+    expect(revoke).to_be_visible()
+    bounds = revoke.bounding_box()
+    assert bounds and bounds["height"] >= 44
+    assert bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.screenshot(path=tmp_path / f"tg222-{width}-before.png", full_page=True)
+
+    action = f"{url}{APPROVAL_PAGE}/{users['approved']}/revoke"
+    with page.expect_response(action) as submitted:
+        revoke.click()
+    assert submitted.value.request.method == "POST"
+    assert submitted.value.status == 303
+    assert submitted.value.headers["location"] == APPROVAL_PAGE
+    expect(page).to_have_url(f"{url}{APPROVAL_PAGE}")
+    expect(page.get_by_role("alert")).to_have_text("Organizatör onayı kaldırıldı.")
+    expect(page.locator("#pending-organizers")).to_contain_text("approved@example.com")
+    expect(page.locator("#approved-organizers")).not_to_contain_text("approved@example.com")
+    assert approval_values(app) == {**before, users["approved"]: 0}
+    assert page.request.get(action).status == 405
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.screenshot(path=tmp_path / f"tg222-{width}-after.png", full_page=True)
+
+    approve_action = f"{url}{APPROVAL_PAGE}/{users['approved']}/approve"
+    with page.expect_response(approve_action) as restored:
+        page.get_by_role("button", name="approved@example.com hesabını onayla").click()
+    assert restored.value.status == 303
+    expect(page.locator("#approved-organizers")).to_contain_text("approved@example.com")
+    assert approval_values(app) == before
 
 
 @pytest.mark.parametrize(

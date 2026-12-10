@@ -887,7 +887,6 @@ def test_update_avatar_url(app):
         assert user_cleared["avatar_url"] is None
 
 
-
 @pytest.mark.parametrize("role", ["organizer", "participant", "admin"])
 @pytest.mark.parametrize("approval", [0, 1, 2, None, "0"])
 def test_organizer_approval_requires_exact_role_and_value(role, approval):
@@ -954,8 +953,13 @@ def test_user_migration_preserves_legacy_rows_and_relations(extra_columns):
         assert db.execute("SELECT user_id FROM linked").fetchone()[0] == 42
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         expected = {
-            "first_name", "last_name", "is_student", "student_number", "notify_email",
-            "avatar_url", "organizer_approved",
+            "first_name",
+            "last_name",
+            "is_student",
+            "student_number",
+            "notify_email",
+            "avatar_url",
+            "organizer_approved",
         }
         assert expected <= {row["name"] for row in db.execute("PRAGMA table_info(users)")}
 
@@ -1061,6 +1065,90 @@ def test_approve_organizer_rejects_invalid_ids(app, user_id):
             approve_organizer(2, user_id)
 
 
+@pytest.mark.parametrize("role", ["admin", "participant", "organizer", None])
+def test_revoke_organizer_checks_actor_and_preserves_transaction(app, role):
+    from app.accounts.services import revoke_organizer
+    from app.core.db import get_db
+
+    with app.app_context():
+        db = get_db()
+        if role is not None:
+            db.execute(
+                "INSERT INTO users (id, email, password_hash, role) "
+                "VALUES (1, 'actor@example.com', 'hash', ?)",
+                (role,),
+            )
+        db.execute(
+            "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
+            "VALUES (2, 'target@example.com', 'hash', 'organizer', 1)"
+        )
+        db.commit()
+        if role == "admin":
+            assert revoke_organizer(2, 1) is True
+            assert is_approved_organizer(2, db) is False
+            assert revoke_organizer(2, 1) is False
+        else:
+            with pytest.raises(PermissionError):
+                revoke_organizer(2, 1)
+        assert db.in_transaction
+        db.rollback()
+        assert db.execute("SELECT organizer_approved FROM users WHERE id=2").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("user_id", [None, True, 0, -1, "2", 2**63])
+def test_revoke_organizer_rejects_invalid_ids(app, user_id):
+    from app.accounts.services import revoke_organizer
+
+    with app.app_context():
+        with pytest.raises(LookupError):
+            revoke_organizer(user_id, 1)
+        with pytest.raises(PermissionError):
+            revoke_organizer(2, user_id)
+
+
+@pytest.mark.parametrize("target_id", [1, 3, 999])
+def test_revoke_organizer_rejects_non_organizer_targets(app, target_id):
+    from app.accounts.services import revoke_organizer
+    from app.core.db import get_db
+
+    with app.app_context():
+        db = get_db()
+        db.executemany(
+            "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
+            "VALUES (?, ?, 'hash', ?, 1)",
+            [(1, "admin@example.com", "admin"), (3, "participant@example.com", "participant")],
+        )
+        db.commit()
+        before = [tuple(row) for row in db.execute("SELECT * FROM users ORDER BY id")]
+        with pytest.raises(LookupError):
+            revoke_organizer(target_id, 1)
+        assert [tuple(row) for row in db.execute("SELECT * FROM users ORDER BY id")] == before
+        db.rollback()
+
+
+@pytest.mark.parametrize("approval", [0, 2])
+def test_revoke_organizer_only_changes_approved_value(app, approval):
+    from app.accounts.services import revoke_organizer
+    from app.core.db import get_db
+
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "INSERT INTO users (id, email, password_hash, role) "
+            "VALUES (1, 'admin@example.com', 'hash', 'admin')"
+        )
+        db.execute(
+            "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
+            "VALUES (2, 'target@example.com', 'hash', 'organizer', ?)",
+            (approval,),
+        )
+        db.commit()
+        assert revoke_organizer(2, 1) is False
+        row = db.execute("SELECT organizer_approved FROM users WHERE id=2").fetchone()
+        assert row[0] == approval
+        db.rollback()
+
+
 @pytest.mark.parametrize("approval", [0, 1, 2, "not-approved"])
 def test_user_lookup_returns_strict_boolean_approval_and_existing_fields(app, approval):
     from app.accounts.services import get_user_by_id
@@ -1072,7 +1160,8 @@ def test_user_lookup_returns_strict_boolean_approval_and_existing_fields(app, ap
             "INSERT INTO users (id, first_name, last_name, email, password_hash, role, "
             "organizer_approved, is_student, student_number, notify_email, avatar_url) "
             "VALUES (1, 'Deniz', 'Kaya', 'deniz@example.com', 'hash', 'organizer', ?, "
-            "1, '123', 0, '/avatar.png')", (approval,),
+            "1, '123', 0, '/avatar.png')",
+            (approval,),
         )
         db.commit()
         expected = dict(db.execute("SELECT * FROM users WHERE id=1").fetchone())
@@ -1081,7 +1170,8 @@ def test_user_lookup_returns_strict_boolean_approval_and_existing_fields(app, ap
         expected.update(is_student=True, notify_email=False)
         assert get_user_by_id(1) == expected
         assert get_user_by_id(1, include_organizer_approval=True) == {
-            **expected, "organizer_approved": approval == 1,
+            **expected,
+            "organizer_approved": approval == 1,
         }
         assert get_user_by_id(999) is None
         db.execute("UPDATE users SET organizer_approved=1 WHERE id=1")
