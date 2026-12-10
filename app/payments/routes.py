@@ -1,4 +1,5 @@
 """Koltuk kilitleme ve ödeme uç noktaları."""
+import secrets
 import sqlite3
 
 from flask import current_app, jsonify, redirect, render_template, request, session, url_for
@@ -24,7 +25,8 @@ def lock_seats():
     if seats is None:
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
-    ok, taken, expires = services.lock_seats(seats)
+    event_id = data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
+    ok, taken, expires = services.lock_seats(seats, event_id=event_id)
     if not ok:
         # Koltuk zaten kilitli veya dolu: 409 Conflict
         return jsonify(
@@ -32,6 +34,7 @@ def lock_seats():
                 "success": False,
                 "message": "Koltuk(lar) zaten kilitli veya dolu",
                 "seats": taken,
+                "eventId": event_id,
             }
         ), 409
 
@@ -39,6 +42,7 @@ def lock_seats():
         {
             "success": True,
             "seats": seats,
+            "eventId": event_id,
             "expiresAt": expires.isoformat(timespec="seconds"),
         }
     ), 200
@@ -51,7 +55,7 @@ def pay():
     amount = data.get("amount")
     seats = _get_seats(data) or []
     event_id = data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
-    user_id = data.get("userId") or data.get("user_id")
+    user_id = data.get("userId") or data.get("user_id") or session.get("user_id")
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
 
     client_id = request.remote_addr or "client"
@@ -102,7 +106,8 @@ def unlock_seats():
     if seats is None:
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
-    ok, released = services.unlock_seats(seats)
+    event_id = data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
+    ok, released = services.unlock_seats(seats, event_id=event_id)
     if not ok:
         return jsonify({
             "success": False,
@@ -160,8 +165,17 @@ def _parse_selected_seats(args, sess) -> list[str]:
     return parsed
 
 
+def _payment_csrf_token() -> str:
+    """Oturuma bağlı ödeme API isteği belirteci üretir."""
+    token = session.get("payment_csrf_token")
+    if not isinstance(token, str) or not token:
+        token = secrets.token_urlsafe(24)
+        session["payment_csrf_token"] = token
+    return token
+
+
 def _build_payment_context():
-    """Ödeme sayfası şablonu için sipariş özeti bağlamını oluşturur."""
+    """Ödeme sayfası şablonu için sipariş özeti ve oturum bağlamını oluşturur."""
     seats = _parse_selected_seats(request.args, session)
     event_id = request.args.get("event_id", type=int) or session.get("selected_event_id")
     event_title = request.args.get("event_title")
@@ -184,12 +198,24 @@ def odeme_page():
     seats, summary = _build_payment_context()
     if not seats:
         return redirect(url_for("tickets.index"))
-    return render_template("payments/index.html", summary=summary, is_odeme_route=True)
+    return render_template(
+        "payments/index.html",
+        summary=summary,
+        is_odeme_route=True,
+        current_user_id=session.get("user_id"),
+        payment_csrf_token=_payment_csrf_token(),
+    )
 
 
 @bp.get("/payments/")
 def payment_page():
     """Ödeme sayfası (arayüz)."""
     _, summary = _build_payment_context()
-    return render_template("payments/index.html", summary=summary, is_odeme_route=False)
+    return render_template(
+        "payments/index.html",
+        summary=summary,
+        is_odeme_route=False,
+        current_user_id=session.get("user_id"),
+        payment_csrf_token=_payment_csrf_token(),
+    )
 
