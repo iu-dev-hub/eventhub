@@ -107,6 +107,7 @@ CREATE TABLE IF NOT EXISTS seats (
     status       TEXT    NOT NULL DEFAULT 'available'
                  CHECK (status IN ('available', 'locked', 'sold')),
     locked_until TEXT,
+    locked_by    INTEGER REFERENCES users(id),
     UNIQUE (event_id, seat_code)
 );
 
