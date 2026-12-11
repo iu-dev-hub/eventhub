@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from mobile_client.core.constants import EVENT_CATEGORIES
 from mobile_client.models.event import Event
+from mobile_client.services.api_client import BackendApiClient, resolve_optional_api_client
 
 DEFAULT_API_DIR = Path(__file__).resolve().parents[2] / "app" / "api"
 DEFAULT_EVENTS_JSON_PATH = DEFAULT_API_DIR / "events.json"
@@ -128,26 +129,25 @@ def filter_and_sort_events(
 
 
 class EventService:
-    """../app/api klasöründeki JSON dosyalarından etkinlik verilerini okuyan servis."""
+    """Backend API ve app/api/events.json fallback destekli etkinlik servisi."""
 
-    def __init__(self, events_json_path: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        events_json_path: Optional[Path] = None,
+        api_client: Optional[BackendApiClient] = None,
+    ) -> None:
         self.events_json_path = (
             Path(events_json_path) if events_json_path else DEFAULT_EVENTS_JSON_PATH
         )
+        self.api_client = resolve_optional_api_client(
+            api_client=api_client,
+            has_custom_local_path=events_json_path is not None,
+        )
+        self.last_fallback_message: str = ""
 
-    def load_all_events(self) -> List[Event]:
-        """events.json dosyasındaki tüm etkinlik kayıtlarını json.load ile okur."""
-        if not self.events_json_path.exists():
-            return []
-        try:
-            with self.events_json_path.open("r", encoding="utf-8") as file:
-                raw_list = json.load(file)
-        except (OSError, json.JSONDecodeError):
-            return []
-
+    def _parse_event_list(self, raw_list: Any) -> List[Event]:
         if not isinstance(raw_list, list):
             return []
-
         events: List[Event] = []
         for item in raw_list:
             if isinstance(item, dict) and "id" in item:
@@ -156,6 +156,51 @@ class EventService:
                 except (KeyError, TypeError, ValueError):
                     continue
         return events
+
+    def load_all_events(self) -> List[Event]:
+        """Önce backend API'den etkinlikleri dener, hata/eksik uç noktada events.json'a düşer."""
+        self.last_fallback_message = ""
+        if self.api_client is not None:
+            resp = self.api_client.get("/api/events")
+            if resp.ok:
+                raw_items = resp.data.get("events") if isinstance(resp.data, dict) else resp.data
+                if isinstance(raw_items, list):
+                    return self._parse_event_list(raw_items)
+                self.last_fallback_message = (
+                    "Sunucudan beklenmeyen etkinlik listesi formatı alındı; yerel veriye geçildi."
+                )
+            elif resp.fallback_needed or not resp.ok:
+                self.last_fallback_message = resp.error
+
+        if not self.events_json_path.exists():
+            return []
+        try:
+            with self.events_json_path.open("r", encoding="utf-8") as file:
+                raw_list = json.load(file)
+        except (OSError, json.JSONDecodeError):
+            return []
+
+        return self._parse_event_list(raw_list)
+
+    def get_event_by_id(self, event_id: int) -> Optional[Event]:
+        """Tekil etkinliği önce GET /events/<id> (JSON) üzerinden alır, yoksa fallback kullanır."""
+        self.last_fallback_message = ""
+        if self.api_client is not None:
+            resp = self.api_client.get(f"/events/{int(event_id)}")
+            if resp.ok and isinstance(resp.data, dict) and "id" in resp.data:
+                try:
+                    return dict_to_event(resp.data)
+                except (KeyError, TypeError, ValueError):
+                    pass
+            elif resp.status_code == 404 and isinstance(resp.data, dict) and "error" in resp.data:
+                return None
+            else:
+                self.last_fallback_message = resp.error
+
+        for ev in self.load_all_events():
+            if ev.id == int(event_id):
+                return ev
+        return None
 
     def get_events(
         self,
