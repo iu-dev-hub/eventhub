@@ -187,6 +187,7 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
     service = auth_service or AuthService()
     participation_service = ParticipationService()
     checkout_service = CheckoutService(participation_service=participation_service)
+    my_tickets_service = MyTicketsService()
     venue_service = VenueService()
     state = {
         "prefill_email": "",
