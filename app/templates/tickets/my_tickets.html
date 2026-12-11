@@ -9,7 +9,10 @@
             <h1 class="h3 mb-1" id="my-tickets-title">Biletlerim</h1>
             <p class="text-muted mb-0">Satın aldığınız ve rezerve ettiğiniz tüm biletler.</p>
         </div>
-        <a href="/" class="btn btn-outline-secondary">← Etkinliklere Dön</a>
+        <div class="d-flex gap-2">
+            <a href="/payments/" class="btn btn-primary" id="go-to-payments-link">Ödeme Ekranı</a>
+            <a href="/" class="btn btn-outline-secondary">← Etkinliklere Dön</a>
+        </div>
     </div>
 
     {% if not tickets %}
@@ -43,6 +46,8 @@
                         <span class="badge bg-success status-badge">Henüz Kullanılmadı</span>
                         {% elif t_status == 'cancelled' %}
                         <span class="badge bg-danger status-badge">İptal Edildi</span>
+                        {% elif t_status == 'reserved' %}
+                        <span class="badge bg-warning text-dark status-badge">Ödeme Bekleniyor</span>
                         {% else %}
                         <span class="badge bg-warning text-dark status-badge">{{ t_status }}</span>
                         {% endif %}
@@ -71,6 +76,10 @@
                     {% elif t_status in ['confirmed', 'paid'] %}
                     <div class="alert alert-success py-2 px-3 small mb-3 entry-status-message" role="status">
                         Biletiniz henüz kullanılmadı; etkinlik girişinde okutabilirsiniz.
+                    </div>
+                    {% elif t_status == 'reserved' %}
+                    <div class="alert alert-warning py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Rezervasyonunuz ödeme bekliyor. Süre dolmadan ödeme adımına geçebilirsiniz.
                     </div>
                     {% else %}
                     <div class="alert alert-warning py-2 px-3 small mb-3 entry-status-message" role="status">
@@ -104,7 +113,13 @@
                 </div>
                 <div class="card-footer bg-transparent border-top-0 d-flex justify-content-between align-items-center">
                     <small class="text-muted">Kayıt: {{ ticket.created_at }}</small>
+                    {% if t_status == 'reserved' %}
+                    <a href="/payments/?ticketCode={{ t_code }}" class="btn btn-sm btn-warning text-dark fw-semibold">
+                        Ödemeye Geç
+                    </a>
+                    {% else %}
                     <span class="badge bg-light text-dark border">Giriş QR Kodu Hazır</span>
+                    {% endif %}
                 </div>
             </div>
         </div>
