@@ -479,7 +479,25 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 
 ## 3. Tickets
 
-> Sahibi team-tickets. Bu bölümü Tickets ekibi doldurur.
+> Sahibi: team-tickets
+
+### 3.1 Bilet Veri Modeli
+
+| Alan | Tip | Açıklama |
+|------|-----|----------|
+| id | INTEGER | Birincil anahtar |
+| event_id | INTEGER | Etkinlik referansı |
+| user_id | INTEGER | Kullanıcı referansı |
+| status | TEXT | reserved / paid / used / cancelled |
+| qr_code | TEXT UNIQUE | Giriş için benzersiz QR kod |
+| created_at | TEXT | Oluşturulma zamanı |
+
+### 3.2 Giriş Akışı (BR-3.6, 3.7)
+
+- QR kod okutulduğunda `validate_and_use_ticket(qr_code)` çağrılır.
+- Bilet `paid` ise `used` yapılır ve giriş kaydı oluşturulur.
+- Daha önce `used` veya geçersiz biletler reddedilir.
+- Aynı QR kodun tekrar kullanımı engellenir.
 
 ## 4. Payments
 
