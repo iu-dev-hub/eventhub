@@ -1,12 +1,12 @@
-﻿import re
+import re
 
 from playwright.sync_api import Page, expect
 
 
 def test_tickets_page_purchase_selection_and_limit_flow(page: Page, base_url: str):
     """Bilet alma/ayırma, kontenjan düşümü ve 4 bilet üst sınırını E2E doğrular."""
-    page.goto(f"{base_url}/tickets/")
-    expect(page).to_have_url(re.compile(r"/tickets/?$"))
+    page.goto(f"{base_url}/tickets/?event_id=1")
+    expect(page).to_have_url(re.compile(r"/tickets/\?event_id=1$"))
 
     buy_btn = page.locator("#buy-ticket-btn")
     limit_info = page.locator("#ticket-limit-info")
