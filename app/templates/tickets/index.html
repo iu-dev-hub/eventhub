@@ -206,12 +206,18 @@
     const forceSoldOut = urlParams.get("sold_out") === "1";
 
     const pathMatch = window.location.pathname.match(/\/tickets\/select\/([^/?#]+)/i);
+    const hasQueryEventId = urlParams.has("eventId") || urlParams.has("event_id");
     const queryEventId = urlParams.get("eventId") || urlParams.get("event_id");
-    const rawEventId = (pathMatch && pathMatch[1]) || queryEventId || detailSection.dataset.eventId || "";
+    const explicitEventId = (pathMatch && pathMatch[1]) || (hasQueryEventId ? (queryEventId ?? "") : "");
+    const rawEventId = explicitEventId || detailSection.dataset.eventId || "";
 
     const isStrictlyPositiveInt = /^\d+$/.test(rawEventId.trim()) && parseInt(rawEventId.trim(), 10) >= 1;
-    const hasValidEventId = isStrictlyPositiveInt;
-    const eventId = hasValidEventId ? String(parseInt(rawEventId.trim(), 10)) : "default-event";
+    const hasExplicitInvalidEventId =
+        (pathMatch !== null && !/^\d+$/.test((pathMatch[1] || "").trim())) ||
+        (hasQueryEventId && (!/^\d+$/.test((queryEventId || "").trim()) || parseInt((queryEventId || "").trim(), 10) < 1));
+
+    const hasValidEventId = !hasExplicitInvalidEventId && (isStrictlyPositiveInt || !rawEventId.trim());
+    const eventId = isStrictlyPositiveInt ? String(parseInt(rawEventId.trim(), 10)) : "default-event";
     detailSection.dataset.eventId = eventId;
 
     const canPurchaseAttr = detailSection.dataset.canPurchase;
