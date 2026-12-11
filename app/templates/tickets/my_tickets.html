@@ -26,25 +26,57 @@
     {% else %}
     <div class="row row-cols-1 row-cols-md-2 g-4" id="tickets-list">
         {% for ticket in tickets %}
+        {% set t_code = ticket.qr_code or ticket.ticket_code or ticket.ticketId or 'TKT-00000' %}
+        {% set t_status = ticket.status | default('paid', true) %}
         <div class="col">
-            <div class="card h-100 shadow-sm border-0 border-start border-4 border-primary ticket-card">
+            <div class="card h-100 shadow-sm border-0 border-start border-4 border-primary ticket-card" data-qr-code="{{ t_code }}" data-ticket-status="{{ t_status }}">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <span class="badge bg-primary text-uppercase font-monospace ticket-code">
-                            {{ ticket.ticket_code or ticket.ticketId or 'TKT-00000' }}
+                            {{ t_code }}
                         </span>
-                        {% if ticket.status in ['confirmed', 'paid'] %}
-                        <span class="badge bg-success status-badge">Geçerli</span>
-                        {% elif ticket.status == 'cancelled' %}
-                        <span class="badge bg-secondary status-badge">İptal Edildi</span>
+                        {% if t_status == 'used' %}
+                        <span class="badge bg-secondary status-badge">Daha Önce Kullanıldı</span>
+                        {% elif t_status == 'verified' %}
+                        <span class="badge bg-info text-dark status-badge">Giriş İçin Doğrulandı</span>
+                        {% elif t_status in ['confirmed', 'paid'] %}
+                        <span class="badge bg-success status-badge">Henüz Kullanılmadı</span>
+                        {% elif t_status == 'cancelled' %}
+                        <span class="badge bg-danger status-badge">İptal Edildi</span>
                         {% else %}
-                        <span class="badge bg-warning text-dark status-badge">{{ ticket.status }}</span>
+                        <span class="badge bg-warning text-dark status-badge">{{ t_status }}</span>
                         {% endif %}
                     </div>
 
                     <h5 class="card-title text-dark mb-2 ticket-event-title">
                         {{ ticket.event_title or 'Etkinlik Adı' }}
                     </h5>
+
+                    <div class="d-flex justify-content-between align-items-center bg-light border rounded p-2 mb-3">
+                        <div>
+                            <div class="small text-muted">Bilet QR Kodu</div>
+                            <code class="fw-bold text-dark qr-code-value">{{ t_code }}</code>
+                        </div>
+                        <span class="badge bg-white text-dark border font-monospace">QR: {{ t_code }}</span>
+                    </div>
+
+                    {% if t_status == 'used' %}
+                    <div class="alert alert-secondary py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Bu bilet daha önce girişte kullanılmıştır.
+                    </div>
+                    {% elif t_status == 'verified' %}
+                    <div class="alert alert-info py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Biletiniz giriş için doğrulanmıştır.
+                    </div>
+                    {% elif t_status in ['confirmed', 'paid'] %}
+                    <div class="alert alert-success py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Biletiniz henüz kullanılmadı; etkinlik girişinde okutabilirsiniz.
+                    </div>
+                    {% else %}
+                    <div class="alert alert-warning py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Bilet durumu: {{ t_status }}.
+                    </div>
+                    {% endif %}
 
                     <ul class="list-unstyled text-muted small mb-3">
                         <li class="mb-1">
@@ -54,7 +86,7 @@
                             <strong>Mekan:</strong> <span class="ticket-venue">{{ ticket.venue_name or 'Etkinlik Salonu' }}</span>
                         </li>
                         <li class="mb-1">
-                            <strong>Koltuklar:</strong> 
+                            <strong>Koltuklar:</strong>
                             <span class="ticket-seats font-monospace text-dark fw-bold">
                                 {% if ticket.seats is iterable and ticket.seats is not string %}
                                     {{ ticket.seats | join(', ') }}
@@ -79,5 +111,151 @@
         {% endfor %}
     </div>
     {% endif %}
+
+    <section class="card mt-5 shadow-sm border-0" id="organizer-checkin-section" aria-labelledby="organizer-checkin-heading">
+        <div class="card-body p-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
+                <div>
+                    <h2 class="h4 mb-1" id="organizer-checkin-heading">Organizatör QR Okutma ve Giriş Takibi</h2>
+                    <p class="text-muted small mb-0">
+                        Bilet QR kodunu okutarak geçerli/geçersiz biletleri kontrol edin ve giriş yapan katılımcıları takip edin.
+                    </p>
+                </div>
+                <span class="badge bg-dark" id="checked-in-count-badge">Giriş Yapan: 1</span>
+            </div>
+
+            <form id="organizer-qr-form" class="row g-2 align-items-end mb-3">
+                <div class="col-sm-8 col-md-6">
+                    <label for="organizer-qr-input" class="form-label">QR / Bilet Kodu</label>
+                    <input
+                        type="text"
+                        id="organizer-qr-input"
+                        class="form-control"
+                        placeholder="Örn: QR-101 veya TKT-00001"
+                        autocomplete="off"
+                    >
+                </div>
+                <div class="col-sm-4 col-md-3">
+                    <button type="submit" id="organizer-qr-submit" class="btn btn-primary w-100">
+                        QR Okut
+                    </button>
+                </div>
+            </form>
+
+            <div id="organizer-qr-feedback" class="alert d-none mb-3" role="alert" aria-live="polite"></div>
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm align-middle mb-0" id="organizer-attendance-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Katılımcı</th>
+                            <th>QR / Bilet Kodu</th>
+                            <th>Etkinlik</th>
+                            <th>Giriş Durumu</th>
+                            <th>Giriş Saati</th>
+                        </tr>
+                    </thead>
+                    <tbody id="organizer-attendance-body">
+                        <tr data-qr="QR-101" data-entry-state="unused">
+                            <td>Can Yılmaz</td>
+                            <td><code>QR-101</code></td>
+                            <td>Yazılım Semineri</td>
+                            <td><span class="badge bg-success entry-state-badge">Henüz Kullanılmadı</span></td>
+                            <td class="entry-time-cell">-</td>
+                        </tr>
+                        <tr data-qr="QR-102" data-entry-state="verified">
+                            <td>Elif Kaya</td>
+                            <td><code>QR-102</code></td>
+                            <td>Yazılım Semineri</td>
+                            <td><span class="badge bg-info text-dark entry-state-badge">Giriş İçin Doğrulandı</span></td>
+                            <td class="entry-time-cell">-</td>
+                        </tr>
+                        <tr data-qr="QR-103" data-entry-state="used">
+                            <td>Mert Demir</td>
+                            <td><code>QR-103</code></td>
+                            <td>Yazılım Semineri</td>
+                            <td><span class="badge bg-secondary entry-state-badge">Daha Önce Kullanıldı</span></td>
+                            <td class="entry-time-cell">18:30</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
 </div>
+
+<script>
+(() => {
+    const form = document.getElementById("organizer-qr-form");
+    const input = document.getElementById("organizer-qr-input");
+    const feedback = document.getElementById("organizer-qr-feedback");
+    const tbody = document.getElementById("organizer-attendance-body");
+    const countBadge = document.getElementById("checked-in-count-badge");
+
+    if (!form || !input || !feedback || !tbody) return;
+
+    function refreshCheckedInCount() {
+        if (!countBadge) return;
+        const usedCount = Array.from(tbody.querySelectorAll("tr")).filter(
+            (tr) => tr.dataset.entryState === "used"
+        ).length;
+        countBadge.textContent = "Giriş Yapan: " + usedCount;
+    }
+
+    function setFeedback(alertClass, message) {
+        feedback.className = "alert alert-" + alertClass + " mb-3";
+        feedback.textContent = message;
+        feedback.classList.remove("d-none");
+    }
+
+    function formatNow() {
+        const now = new Date();
+        return now.toTimeString().slice(0, 5);
+    }
+
+    form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const code = (input.value || "").trim();
+        if (!code) {
+            setFeedback("warning", "Lütfen geçerli bir QR veya bilet kodu girin.");
+            return;
+        }
+
+        const row = Array.from(tbody.querySelectorAll("tr")).find(
+            (tr) => (tr.dataset.qr || "").toLowerCase() === code.toLowerCase()
+        );
+
+        if (!row) {
+            setFeedback("danger", "Geçersiz bilet: '" + code + "' kodu sistemde bulunamadı.");
+            return;
+        }
+
+        const state = row.dataset.entryState;
+        const badge = row.querySelector(".entry-state-badge");
+        const timeCell = row.querySelector(".entry-time-cell");
+
+        if (state === "used") {
+            setFeedback(
+                "danger",
+                "Uyarı: '" + code + "' kodlu bilet daha önce girişte kullanılmış! Tekrar giriş yapılamaz."
+            );
+            return;
+        }
+
+        row.dataset.entryState = "used";
+        if (badge) {
+            badge.className = "badge bg-secondary entry-state-badge";
+            badge.textContent = "Giriş Yapıldı (Kullanıldı)";
+        }
+        if (timeCell) {
+            timeCell.textContent = formatNow();
+        }
+        refreshCheckedInCount();
+        setFeedback("success", "Geçerli bilet: '" + code + "' için giriş onaylandı.");
+        input.value = "";
+    });
+
+    refreshCheckedInCount();
+})();
+</script>
 {% endblock %}
