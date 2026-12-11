@@ -1,4 +1,5 @@
 """Eş zamanlı yarış durumu (race condition) ve kilit stres testleri (TG-147)."""
+
 import threading
 
 import pytest
@@ -37,9 +38,7 @@ def test_concurrent_threads_locking_same_seat_exact_one_winner(test_app):
             except Exception as e:
                 results.append((False, str(e)))
 
-    threads = [
-        threading.Thread(target=try_lock, args=(i,)) for i in range(num_threads)
-    ]
+    threads = [threading.Thread(target=try_lock, args=(i,)) for i in range(num_threads)]
     for t in threads:
         t.start()
     for t in threads:
