@@ -11,8 +11,12 @@
 {% set remaining_val = ev.remaining_tickets | default(10, true) | int %}
 {% set allow_purchase = can_purchase if can_purchase is defined else (remaining_val > 0) %}
 
-<section class="event-detail" data-event-id="{{ ev.id | default(ev.title | default('default-event', true), true) }}" data-remaining-quota="{{ remaining_val }}" data-can-purchase="{{ 'true' if allow_purchase else 'false' }}">
+<section class="event-detail" data-event-id="{{ ev.id | default('', true) }}" data-remaining-quota="{{ remaining_val }}" data-can-purchase="{{ 'true' if allow_purchase else 'false' }}">
     <a class="back-link" href="{{ url_for('home') }}">Ana sayfaya dön</a>
+
+    <div id="event-id-alert" role="alert" style="display: none; margin-bottom: 16px; padding: 12px 14px; border: 1px solid #dc2626; border-radius: 8px; background: #fef2f2; color: #991b1b; font-weight: 600;">
+        Geçerli bir etkinlik seçilmedi (eventId eksik veya hatalı). Lütfen <a href="{{ url_for('home') }}" style="color: #991b1b; text-decoration: underline;">ana sayfadan</a> geçerli bir etkinlik seçin.
+    </div>
 
     <div class="event-card">
         <p class="event-label">ETKİNLİK DETAYI</p>
@@ -175,6 +179,7 @@
     const limitInfoEl = document.getElementById("ticket-limit-info");
     const remainingQuotaEl = document.getElementById("remaining-quota-value");
     const timersContainer = document.getElementById("multi-ticket-timers");
+    const eventIdAlert = document.getElementById("event-id-alert");
 
     const waitlistBox = document.getElementById("waitlist-box");
     const joinWaitlistBtn = document.getElementById("join-waitlist-btn");
@@ -185,7 +190,19 @@
     const urlParams = new URLSearchParams(window.location.search);
     const forceSoldOut = urlParams.get("sold_out") === "1";
 
-    const eventId = detailSection.dataset.eventId || "default-event";
+    const pathMatch = window.location.pathname.match(/\/tickets\/select\/([^/?#]+)/i);
+    const queryEventId = urlParams.get("eventId") || urlParams.get("event_id");
+    const rawEventId = (pathMatch && pathMatch[1]) || queryEventId || detailSection.dataset.eventId || "";
+
+    const isStrictlyPositiveInt = /^\d+$/.test(rawEventId.trim()) && parseInt(rawEventId.trim(), 10) >= 1;
+    const hasValidEventId = isStrictlyPositiveInt;
+    const eventId = hasValidEventId ? String(parseInt(rawEventId.trim(), 10)) : "default-event";
+    detailSection.dataset.eventId = eventId;
+
+    if (!hasValidEventId && eventIdAlert) {
+        eventIdAlert.style.display = "block";
+    }
+
     const eventTitle = detailSection.querySelector("h1")?.textContent?.trim() || "Etkinlik Adı";
     const rawQuota = Math.max(0, parseInt(detailSection.dataset.remainingQuota || "0", 10));
     const initialQuota = forceSoldOut ? 0 : rawQuota;
@@ -424,6 +441,12 @@
         const isQuotaZero = initialQuota <= 0 || effectiveQuota <= 0;
         syncWaitlistUI(isQuotaZero);
 
+        if (!hasValidEventId) {
+            buyBtn.disabled = true;
+            limitInfoEl.textContent = "Geçerli bir eventId seçilmediği için bilet seçimi devre dışı bırakıldı.";
+            return;
+        }
+
         if (isQuotaZero) {
             buyBtn.disabled = true;
             buyBtn.style.setProperty("display", "none", "important");
@@ -451,6 +474,11 @@
     }
 
     buyBtn.addEventListener("click", () => {
+        if (!hasValidEventId) {
+            renderView();
+            return;
+        }
+
         const currentQuota = Math.max(0, initialQuota - selectedCount);
         const currentTotal = selectedCount + serverActiveCount;
 

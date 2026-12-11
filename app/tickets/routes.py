@@ -31,15 +31,17 @@ def my_tickets():
         ).fetchall()
         for row in rows:
             seats_data = json.loads(row["seats"]) if row["seats"] else []
-            tickets.append({
-                "ticket_code": row["ticket_code"],
-                "status": row["status"],
-                "created_at": row["created_at"],
-                "amount": row["amount"],
-                "seats": seats_data,
-                "event_title": "EventHub Etkinliği",
-                "venue_name": "Ana Salon",
-            })
+            tickets.append(
+                {
+                    "ticket_code": row["ticket_code"],
+                    "status": row["status"],
+                    "created_at": row["created_at"],
+                    "amount": row["amount"],
+                    "seats": seats_data,
+                    "event_title": "EventHub Etkinliği",
+                    "venue_name": "Ana Salon",
+                }
+            )
     return render_template("tickets/my_tickets.html", tickets=tickets)
 
 
@@ -71,6 +73,7 @@ def cancel_ticket(ticket_id: int):
     else:
         flash("Biletiniz başarıyla iptal edildi.", "success")
     return redirect(url_for("tickets.index"))
+
 
 @bp.post("/waitlist")
 def join_waitlist():
