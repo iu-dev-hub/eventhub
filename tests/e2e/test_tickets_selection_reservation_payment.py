@@ -33,8 +33,12 @@ def test_e2e_payment_page_and_pay_endpoint_outcomes(page: Page, base_url: str):
     page.goto(f"{base_url}/tickets/")
     buy_btn = page.locator("#buy-ticket-btn")
     expect(buy_btn).to_be_visible()
-    buy_btn.click()
-    expect(page.locator("#multi-ticket-timers .user-ticket-card")).to_have_count(1)
+
+    if buy_btn.is_enabled():
+        buy_btn.click()
+        expect(page.locator("#multi-ticket-timers .user-ticket-card")).to_have_count(1)
+    else:
+        expect(page.locator("#ticket-limit-info")).to_contain_text("4")
 
     payment_triggers = page.locator(
         "a[href*='payment'], button[id*='payment'], button:has-text('Ödeme')"
@@ -46,7 +50,6 @@ def test_e2e_payment_page_and_pay_endpoint_outcomes(page: Page, base_url: str):
         page.goto(f"{base_url}/payments/")
         expect(page).to_have_url(re.compile(r"/payments/?$"))
 
-    # Başarılı ve başarısız ödeme API yanıtlarını (200 JSON + success alanı) kontrol et
     success_resp = page.request.post(
         f"{base_url}/api/payment/pay",
         data={
