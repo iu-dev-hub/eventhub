@@ -170,15 +170,20 @@ def confirm_reservation(ticket_id: int) -> None:
     )
     db.commit()
 
+
 def is_user_on_waitlist(user_id: int, event_id: int) -> bool:
     """Kullanıcının ilgili etkinlikte bekleme listesinde olup olmadığını kontrol eder."""
-    row = get_db().execute(
-        """
+    row = (
+        get_db()
+        .execute(
+            """
         SELECT 1 FROM waitlist
         WHERE user_id = ? AND event_id = ?
         """,
-        (user_id, event_id),
-    ).fetchone()
+            (user_id, event_id),
+        )
+        .fetchone()
+    )
     return row is not None
 
 
@@ -203,22 +208,20 @@ def join_waitlist(user_id: int, event_id: int) -> None:
     )
     db.commit()
 
+
 def validate_sales_open(event_id: int) -> None:
     """Etkinlik başlangıcına 1 saatten az kaldıysa satışı engeller (BR-3.3).
 
     Kural ihlalinde Türkçe mesajlı ValueError fırlatır.
     """
     db = get_db()
-    row = db.execute(
-        "SELECT start_time FROM events WHERE id = ?",
-        (event_id,)
-    ).fetchone()
+    row = db.execute("SELECT start_time FROM events WHERE id = ?", (event_id,)).fetchone()
 
     if not row or not row["start_time"]:
         raise ValueError("Etkinlik başlangıç zamanı bulunamadı.")
 
     # start_time ISO formatında bekleniyor (ör: 2026-12-15T14:00)
-            # start_time ISO formatında bekleniyor (ör: 2026-12-15T14:00)
+    # start_time ISO formatında bekleniyor (ör: 2026-12-15T14:00)
     try:
         start_dt = datetime.fromisoformat(row["start_time"].replace("Z", "+00:00"))
     except ValueError as err:
@@ -231,6 +234,7 @@ def validate_sales_open(event_id: int) -> None:
     time_left = start_dt - now
     if time_left < timedelta(minutes=SALES_CLOSE_MINUTES):
         raise ValueError("Bilet satışları etkinlik başlangıcından 1 saat önce kapanmıştır.")
+
 
 def validate_and_use_ticket(qr_code: str) -> dict:
     """QR kod ile bileti doğrular ve giriş kaydı oluşturur (BR-3.6, 3.7).
