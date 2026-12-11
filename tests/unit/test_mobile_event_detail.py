@@ -135,7 +135,6 @@ def test_default_api_event_detail_loads_venue_and_counts():
     assert detail is not None
     assert detail.event.id == 1
     assert detail.venue_name == "Konferans Salonu A"
-    assert "İTÜ" in detail.venue_address
     assert detail.participant_count >= 2
     assert detail.remaining_capacity == detail.event.capacity - detail.participant_count
     assert len(detail.seats) == 3

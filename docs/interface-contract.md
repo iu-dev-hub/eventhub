@@ -12,7 +12,7 @@ SQLite veritabanını (`get_db()`) kullanır. İş kuralı kodları için `docs/
 | 1. Accounts | team-accounts | Bu PR'da yalnızca Events'in kullandığı kısım özetlendi; ekip tamamlayacak |
 | 2. Events | team-events | Bu belge (TG-44) |
 | 3. Tickets | team-tickets | Ekip dolduracak |
-| 4. Payments | team-payments | Ekip dolduracak |
+| 4. Payments | team-payments | Güncel `app/payments/` sözleşmesi eklendi (TG-321) |
 
 ---
 
@@ -296,7 +296,7 @@ Tablo: `venues` (`app/core/schema.sql`, TG-40). Sahibi team-events.
 | Alan | Tür | Kısıt | Açıklama |
 |---|---|---|---|
 | `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Salon kimliği |
-| `name` | TEXT | NOT NULL, UNIQUE | Salon adı (en fazla 100 karakter, serviste kontrol edilir) |
+| `name` | TEXT | NOT NULL, UNIQUE | Salon adı (benzersiz; en fazla 100 karakter, serviste kontrol edilir) |
 | `address` | TEXT | NOT NULL | Salon adresi |
 | `capacity` | INTEGER | NOT NULL, `> 0` | Salon kapasitesi |
 
@@ -305,9 +305,6 @@ Salon JSON gösterimi (servis/uç nokta yanıtlarında kullanılan biçim):
 ```json
 {"id": 1, "name": "Salon A", "address": "Beyazıt, İstanbul", "capacity": 100}
 ```
-
-> `name` üzerindeki UNIQUE kısıtı Scrum Master tarafından netleştirilecektir; karar
-> değişirse bu bölüm güncellenir.
 
 ### 2.2 Salon oluşturma — `POST /events/venues` (TG-41)
 
@@ -382,9 +379,9 @@ Doğrulama kuralları: zorunlu alanlar, `capacity >= 1`, `capacity <= venues.cap
 | Tüketen | Gereken | Events'in sağladığı |
 |---|---|---|
 | Tickets | Etkinliğin kapasitesi, başlangıç zamanı (satış kapanışı, BR-3.3/3.7) | `events.id`, `events.capacity`, `events.start_time` |
-| Tickets | Etkinliğin satışa açık olup olmadığı | `events.status` (**öneri**, bkz. 2.4) |
+| Tickets | Etkinliğin satışa açık olup olmadığı | `events.status` (published kontrolü, bkz. 2.4) |
 | Payments | Etkinlik fiyatı, başlangıç zamanı (erken kayıt/iade, BR-4.1/4.4), ücretsiz mi | `events.price`, `events.start_time` |
-| Payments / raporlar | Etkinliği oluşturan organizatör (BR-4.7) | `events.organizer_id` (**öneri**, bkz. 2.4) |
+| Payments / raporlar | Etkinliği oluşturan organizatör (BR-4.7) | `events.organizer_id` ( bkz. 2.4) |
 
 `tickets.event_id` → `events.id` ilişkisidir. Tickets/Payments `events` tablosuna
 **yalnızca okuma** yapar; yazma yalnızca Events servislerindendir.
@@ -504,4 +501,107 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 
 ## 4. Payments
 
-> Sahibi team-payments. Bu bölümü Payments ekibi doldurur.
+Sahibi `team-payments`. Bu bölüm mevcut `app/payments/routes.py`, `app/payments/services.py`,
+`app/payments/gateway.py` ve `app/templates/payments/index.html` dosyalarının canlı sözleşmesini
+tanımlar (bkz. `docs/decisions/0001-payment-seat-lock-and-idempotency.md`).
+
+### 4.1 Sayfa Girişi ve Ödeme Ekranına Geçiş
+
+| Uç Nokta | Yöntem | Beklenen Veri | Açıklama |
+|---|---|---|---|
+| `/payments/` | `GET` | `?seats=A1,A2` veya `localStorage["selectedSeats"]` (`["A1","A2"]`) | Ödeme sayfasını (`payments/index.html`) açar. Koltuk listesi boşsa `/tickets/` yönlendirme uyarısı gösterilir. |
+
+> **Tickets ↔ Payments entegrasyon notu:** Mevcut `main` kodu koltuk listesi (`seats`) ve `LOCK_MINUTES = 10` dakika kilit süresiyle çalışır. `team-tickets` ile `reservation_id` / `seats` geçişi ve `BR-3.5` (15 dk) hizalaması Scrum of Scrums (Discussion #141) üzerinden koordine edilmektedir.
+
+### 4.2 Koltuk Kilitleme ve Durum Uç Noktaları
+
+#### `POST /api/seats/lock`
+Seçilen koltukları atomik SQLite işlemiyle (`BEGIN IMMEDIATE`) geçici olarak kilitler (`LOCK_MINUTES = 10`; süresi dolan kilitler otomatik serbest bırakılır).
+
+- **İstek (JSON):** `{"seats": ["A1", "A2"]}` (`seats` boş olmayan string listesi olmalıdır)
+- **Yanıtlar:**
+  - `200 OK`: `{"success": true, "seats": ["A1", "A2"], "expiresAt": "2026-12-10T18:40:00"}`
+  - `400 Bad Request`: `{"success": false, "message": "seats listesi gerekli"}`
+  - `409 Conflict`: `{"success": false, "message": "Koltuk(lar) zaten kilitli veya dolu", "seats": ["A1"]}` (bir koltuk bile dolu/kilitliyse hiçbiri kilitlenmez)
+
+#### `GET /api/seats/status`
+İlgili etkinliğe ait koltukların güncel durumunu (`available`, `locked`, `sold`) ve `locked_until` bilgisini döner. Sorgudan önce süresi dolan kilitler temizlenir.
+
+- **İstek parametreleri:** `event_id` (int, varsayılan `1`), `seats` (isteğe bağlı; `?seats=A1,A2`, çoklu `?seats=A1&seats=A2` veya JSON gövdede `{"seats": [...], "event_id": 1}`).
+- **Yanıt (`200 OK`):**
+  ```json
+  {
+    "success": true,
+    "event_id": 1,
+    "seats": [
+      {"seat_code": "A1", "status": "locked", "locked_until": "2026-12-10T18:40:00"}
+    ]
+  }
+  ```
+
+#### `POST /api/seats/unlock`
+Yalnızca `locked` durumundaki koltukların kilidini manuel kaldırır (`sold` veya `available` koltuklara dokunmaz).
+
+- **İstek (JSON):** `{"seats": ["A1", "A2"]}`
+- **Yanıtlar:**
+  - `200 OK`: `{"success": true, "message": "Koltuk kilidi kaldırıldı", "released": ["A1", "A2"]}`
+  - `400 Bad Request`: `{"success": false, "message": "seats listesi gerekli"}`
+  - `409 Conflict`: `{"success": false, "message": "Serbest bırakılacak kilitli koltuk bulunamadı", "released": []}`
+
+### 4.3 Ödeme ve Biletlerim Uç Noktaları
+
+#### `POST /api/payment/pay`
+Kilitli koltuklar için `PaymentGateway` adaptörü üzerinden ödeme işlemini yürütür; başarılıysa tek işlem içinde `payments`, `reservations` ve `reservation_seats` kayıtlarını oluşturur ve koltukları `sold` yapar.
+
+- **İstek (JSON):**
+  | Alan | Tür | Zorunlu | Açıklama |
+  |---|---|---|---|
+  | `cardNumber` | str | Evet | 16 haneli kart numarası (boşluk/tire temizlenir; yalnızca son 4 hane saklanır — BR-4.3) |
+  | `amount` | number | Evet | Ödeme tutarı |
+  | `seats` | list[str] | Evet | Önceden kilitlenmiş koltuk kodları |
+  | `eventId` / `event_id` | int | Hayır | Etkinlik ID (varsayılan `1`) |
+  | `userId` / `user_id` | int | Hayır | Kullanıcı ID |
+  | `idempotencyKey` / `idempotency_key` | str | Hayır | Mükerrer tahsilat/bilet önleme anahtarı |
+
+- **Yanıtlar** *(kabul kriteri gereği başarılı ve iş-kuralı kaynaklı başarısız ödemeler `200 OK` döner; sonuç `success` alanındadır)*:
+  - **Başarılı (`200 OK`):**
+    ```json
+    {
+      "success": true,
+      "ticketId": "T00001",
+      "ticketCode": "T00001",
+      "reservationId": 1,
+      "eventId": 1,
+      "seats": ["A1", "A2"],
+      "createdAt": "2026-12-10T18:35:00"
+    }
+    ```
+  - **Mükerrer `idempotencyKey` (`200 OK`):** Mevcut rezervasyon bilgisi `"idempotent": true` alanıyla döndürülür; ikinci çekim yapılmaz.
+  - **Başarısız (`200 OK`):** `{"success": false, "message": "<hata açıklaması>"}` — olası durumlar: geçersiz kart formatı, yetersiz bakiye (`0000...`), `"Koltuk zaten satılmış"`, `"Koltuk kilitli değil"`, veya 5 dakikalık pencerede 5 hatalı deneme aşımı (rate limit).
+
+#### `GET /api/tickets/my-tickets`
+Oturumdaki kullanıcının (`session["user_id"]`, yoksa `?user_id=<int>`, varsayılan `1`) `reservations` ve `payments` tablolarındaki bilet kayıtlarını döner.
+
+- **Yanıt (`200 OK`):**
+  ```json
+  {
+    "success": true,
+    "tickets": [
+      {
+        "reservation_id": 1,
+        "ticket_code": "T00001",
+        "status": "confirmed",
+        "created_at": "2026-12-10T18:35:00",
+        "amount": 300,
+        "event_id": 1,
+        "seats": ["A1", "A2"]
+      }
+    ]
+  }
+  ```
+
+### 4.4 Genel Hata Yönetimi ve Sahiplik Tabloları
+
+- **Veritabanı hatası (`sqlite3.Error`):** Ayrıntı kullanıcıya sızdırılmaz (sunucu loguna yazılır) ve `500 Internal Server Error` ile `{"success": false, "message": "Veritabanı hatası, lütfen tekrar deneyin."}` döner.
+- **Tablolar (`app/core/schema.sql`):** `seats`, `payments`, `reservations`, `reservation_seats`.
+

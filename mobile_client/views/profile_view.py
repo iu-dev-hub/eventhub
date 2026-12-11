@@ -5,7 +5,11 @@ from typing import Callable, Optional
 import flet as ft
 
 from mobile_client.core.constants import USER_ROLES
-from mobile_client.core.routes import ROUTE_PROFILE
+from mobile_client.core.routes import (
+    ROUTE_ADMIN_ADD_VENUE,
+    ROUTE_ADMIN_ORGANIZERS,
+    ROUTE_PROFILE,
+)
 from mobile_client.core.theme import DEFAULT_THEME, USER_ROLE_COLORS
 from mobile_client.models.user import User
 from mobile_client.views.base import build_page_view
@@ -15,6 +19,8 @@ def build_profile_view(
     on_nav_change: Optional[Callable[[int], None]] = None,
     user: Optional[User] = None,
     on_logout: Optional[Callable[[], None]] = None,
+    on_navigate: Optional[Callable[[str], None]] = None,
+    pending_organizer_count: int = 0,
 ) -> ft.View:
     """Profil sayfası."""
     base_view = build_page_view(ROUTE_PROFILE, "Profil", on_nav_change)
@@ -70,6 +76,54 @@ def build_profile_view(
             )
         )
 
+    admin_controls = []
+    if user.role == "admin":
+        pending_label = (
+            f"Onay Bekleyen Organizatörler ({pending_organizer_count})"
+            if pending_organizer_count > 0
+            else "Onay Bekleyen Organizatörler"
+        )
+        admin_controls = [
+            ft.Divider(),
+            ft.Row(
+                alignment=ft.MainAxisAlignment.CENTER,
+                spacing=6,
+                controls=[
+                    ft.Icon(
+                        ft.Icons.ADMIN_PANEL_SETTINGS,
+                        color=DEFAULT_THEME.colors.error,
+                        size=18,
+                    ),
+                    ft.Text(
+                        "Yönetici İşlemleri",
+                        size=14,
+                        weight=ft.FontWeight.BOLD,
+                        color=DEFAULT_THEME.colors.text_primary,
+                    ),
+                ],
+            ),
+            ft.FilledButton(
+                "Salon Ekle",
+                icon=ft.Icons.ADD_BUSINESS,
+                width=240,
+                on_click=lambda _: on_navigate(ROUTE_ADMIN_ADD_VENUE) if on_navigate else None,
+                style=ft.ButtonStyle(
+                    color=DEFAULT_THEME.colors.background,
+                    bgcolor=DEFAULT_THEME.colors.primary,
+                ),
+            ),
+            ft.OutlinedButton(
+                pending_label,
+                icon=ft.Icons.HOW_TO_REG,
+                width=240,
+                on_click=lambda _: on_navigate(ROUTE_ADMIN_ORGANIZERS) if on_navigate else None,
+                style=ft.ButtonStyle(
+                    color=DEFAULT_THEME.colors.background,
+                    bgcolor=DEFAULT_THEME.colors.primary,
+                ),
+            ),
+        ]
+
     profile_card = ft.Container(
         padding=20,
         border_radius=8,
@@ -102,6 +156,7 @@ def build_profile_view(
                     spacing=8,
                     controls=badges,
                 ),
+                *admin_controls,
                 ft.Divider(),
                 ft.FilledButton(
                     "Çıkış Yap",
@@ -117,6 +172,7 @@ def build_profile_view(
         ),
     )
 
+    base_view.scroll = ft.ScrollMode.AUTO
     base_view.controls = [
         ft.Container(
             padding=16,
