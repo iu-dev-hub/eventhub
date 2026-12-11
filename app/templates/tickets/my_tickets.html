@@ -30,10 +30,15 @@
 
     <div class="row row-cols-1 row-cols-md-2 g-4" id="tickets-list">
         {% for ticket in tickets %}
+<<<<<<< feat/tickets-waitlist-ui
+        <div class="col server-ticket-col" data-ticket-status="{{ ticket.status or '' }}">
+            <div class="card h-100 shadow-sm border-0 border-start border-4 border-primary ticket-card">
+=======
         {% set t_code = ticket.qr_code or ticket.ticket_code or ticket.ticketId or 'TKT-00000' %}
         {% set t_status = ticket.status | default('paid', true) %}
-        <div class="col server-ticket-col" data-ticket-status="{{ t_status }}">
+        <div class="col">
             <div class="card h-100 shadow-sm border-0 border-start border-4 border-primary ticket-card" data-qr-code="{{ t_code }}" data-ticket-status="{{ t_status }}">
+>>>>>>> main
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <span class="badge bg-primary text-uppercase font-monospace ticket-code">
@@ -114,6 +119,9 @@
         </div>
         {% endfor %}
     </div>
+<<<<<<< feat/tickets-waitlist-ui
+=======
+    {% endif %}
 
     <section class="card mt-5 shadow-sm border-0" id="organizer-checkin-section" aria-labelledby="organizer-checkin-heading">
         <div class="card-body p-4">
@@ -185,10 +193,12 @@
             </div>
         </div>
     </section>
+>>>>>>> main
 </div>
 
 <script>
 (() => {
+<<<<<<< feat/tickets-waitlist-ui
     const MAX_TICKETS = 4;
     const DURATION_MS = 15 * 60 * 1000;
     const EXPIRES_KEY = "eventhub_payment_expires_at";
@@ -197,6 +207,8 @@
     const emptyBox = document.getElementById("no-tickets-container");
     const summaryCountEl = document.getElementById("total-active-tickets");
     const summaryBox = document.getElementById("ticket-quota-summary");
+
+    if (!listEl) return;
 
     function getOrCreateExpiresAt() {
         const raw = sessionStorage.getItem(EXPIRES_KEY);
@@ -319,62 +331,61 @@
         return col;
     }
 
-    if (listEl) {
-        const serverActiveCols = Array.from(document.querySelectorAll(".server-ticket-col")).filter((col) => {
-            const st = (col.dataset.ticketStatus || "").toLowerCase();
-            return st !== "cancelled" && st !== "refunded";
-        });
+    const serverActiveCols = Array.from(document.querySelectorAll(".server-ticket-col")).filter((col) => {
+        const st = (col.dataset.ticketStatus || "").toLowerCase();
+        return st !== "cancelled" && st !== "refunded";
+    });
 
-        const sessionCount = collectSessionReservedCount();
-        const totalCount = Math.min(MAX_TICKETS, serverActiveCols.length + sessionCount);
+    const sessionCount = collectSessionReservedCount();
+    const totalCount = Math.min(MAX_TICKETS, serverActiveCols.length + sessionCount);
 
-        if (summaryCountEl) {
-            summaryCountEl.textContent = String(totalCount);
+    if (summaryCountEl) {
+        summaryCountEl.textContent = String(totalCount);
+    }
+    setQuotaLimitNote(totalCount >= MAX_TICKETS);
+
+    if (sessionCount <= 0) {
+        sessionStorage.removeItem(EXPIRES_KEY);
+        if (emptyBox && serverActiveCols.length === 0) {
+            emptyBox.style.display = "";
         }
-        setQuotaLimitNote(totalCount >= MAX_TICKETS);
-
-        if (sessionCount <= 0) {
-            sessionStorage.removeItem(EXPIRES_KEY);
-            if (emptyBox && serverActiveCols.length === 0) {
-                emptyBox.style.display = "";
-            }
-        } else {
-            if (emptyBox) {
-                emptyBox.style.display = "none";
-            }
-
-            listEl.prepend(buildPendingCard(sessionCount));
-
-            const timerTextEl = document.getElementById("payment-countdown");
-            const statusBadgeEl = document.getElementById("reserved-status-badge");
-            const hintEl = document.getElementById("payment-timer-hint");
-            const expiresAt = getOrCreateExpiresAt();
-
-            const tick = () => {
-                const remaining = expiresAt - Date.now();
-                if (!timerTextEl) return;
-
-                if (remaining <= 0) {
-                    timerTextEl.textContent = "00:00";
-                    if (statusBadgeEl) {
-                        statusBadgeEl.textContent = "Ayırma Süresi Doldu";
-                        statusBadgeEl.className = "badge bg-secondary status-badge";
-                    }
-                    if (hintEl) {
-                        hintEl.textContent = "Süre doldu";
-                    }
-                    clearInterval(intervalId);
-                    return;
-                }
-
-                timerTextEl.textContent = formatRemaining(remaining);
-            };
-
-            tick();
-            const intervalId = setInterval(tick, 1000);
-        }
+        return;
     }
 
+    if (emptyBox) {
+        emptyBox.style.display = "none";
+    }
+
+    listEl.prepend(buildPendingCard(sessionCount));
+
+    const timerTextEl = document.getElementById("payment-countdown");
+    const statusBadgeEl = document.getElementById("reserved-status-badge");
+    const hintEl = document.getElementById("payment-timer-hint");
+    const expiresAt = getOrCreateExpiresAt();
+
+    const tick = () => {
+        const remaining = expiresAt - Date.now();
+        if (!timerTextEl) return;
+
+        if (remaining <= 0) {
+            timerTextEl.textContent = "00:00";
+            if (statusBadgeEl) {
+                statusBadgeEl.textContent = "Ayırma Süresi Doldu";
+                statusBadgeEl.className = "badge bg-secondary status-badge";
+            }
+            if (hintEl) {
+                hintEl.textContent = "Süre doldu";
+            }
+            clearInterval(intervalId);
+            return;
+        }
+
+        timerTextEl.textContent = formatRemaining(remaining);
+    };
+
+    tick();
+    const intervalId = setInterval(tick, 1000);
+=======
     const form = document.getElementById("organizer-qr-form");
     const input = document.getElementById("organizer-qr-input");
     const feedback = document.getElementById("organizer-qr-feedback");
@@ -445,6 +456,7 @@
     });
 
     refreshCheckedInCount();
+>>>>>>> main
 })();
 </script>
 {% endblock %}
