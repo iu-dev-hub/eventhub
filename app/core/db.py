@@ -94,14 +94,19 @@ def _migrate_seat_lock_owner(db: sqlite3.Connection) -> None:
 
 
 def init_db() -> None:
-    """Şemayı oluşturur; tekrar çalıştırılabilir ve mevcut tabloları/verileri korur."""
+    """Şemayı oluşturur; mevcut tabloları ve verileri koruyarak günceller."""
     from app.accounts.services import ensure_user_columns
+    from app.events.migrations import migrate_events_cancelled_status
 
     db = get_db()
     db.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
     db.commit()
+
     ensure_user_columns(db)
+    db.commit()
+
     _migrate_seat_lock_owner(db)
+    migrate_events_cancelled_status(db)
     _migrate_tickets_event_fk(db)
 
 

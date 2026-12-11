@@ -887,7 +887,6 @@ def test_update_avatar_url(app):
         assert user_cleared["avatar_url"] is None
 
 
-
 @pytest.mark.parametrize("role", ["organizer", "participant", "admin"])
 @pytest.mark.parametrize("approval", [0, 1, 2, None, "0"])
 def test_organizer_approval_requires_exact_role_and_value(role, approval):
@@ -954,8 +953,13 @@ def test_user_migration_preserves_legacy_rows_and_relations(extra_columns):
         assert db.execute("SELECT user_id FROM linked").fetchone()[0] == 42
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
         expected = {
-            "first_name", "last_name", "is_student", "student_number", "notify_email",
-            "avatar_url", "organizer_approved",
+            "first_name",
+            "last_name",
+            "is_student",
+            "student_number",
+            "notify_email",
+            "avatar_url",
+            "organizer_approved",
         }
         assert expected <= {row["name"] for row in db.execute("PRAGMA table_info(users)")}
 
@@ -1071,7 +1075,8 @@ def test_revoke_organizer_checks_actor_and_preserves_transaction(app, role):
         if role is not None:
             db.execute(
                 "INSERT INTO users (id, email, password_hash, role) "
-                "VALUES (1, 'actor@example.com', 'hash', ?)", (role,),
+                "VALUES (1, 'actor@example.com', 'hash', ?)",
+                (role,),
             )
         db.execute(
             "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
@@ -1134,7 +1139,8 @@ def test_revoke_organizer_only_changes_approved_value(app, approval):
         )
         db.execute(
             "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
-            "VALUES (2, 'target@example.com', 'hash', 'organizer', ?)", (approval,),
+            "VALUES (2, 'target@example.com', 'hash', 'organizer', ?)",
+            (approval,),
         )
         db.commit()
         assert revoke_organizer(2, 1) is False
@@ -1154,7 +1160,8 @@ def test_user_lookup_returns_strict_boolean_approval_and_existing_fields(app, ap
             "INSERT INTO users (id, first_name, last_name, email, password_hash, role, "
             "organizer_approved, is_student, student_number, notify_email, avatar_url) "
             "VALUES (1, 'Deniz', 'Kaya', 'deniz@example.com', 'hash', 'organizer', ?, "
-            "1, '123', 0, '/avatar.png')", (approval,),
+            "1, '123', 0, '/avatar.png')",
+            (approval,),
         )
         db.commit()
         expected = dict(db.execute("SELECT * FROM users WHERE id=1").fetchone())
@@ -1163,7 +1170,8 @@ def test_user_lookup_returns_strict_boolean_approval_and_existing_fields(app, ap
         expected.update(is_student=True, notify_email=False)
         assert get_user_by_id(1) == expected
         assert get_user_by_id(1, include_organizer_approval=True) == {
-            **expected, "organizer_approved": approval == 1,
+            **expected,
+            "organizer_approved": approval == 1,
         }
         assert get_user_by_id(999) is None
         db.execute("UPDATE users SET organizer_approved=1 WHERE id=1")

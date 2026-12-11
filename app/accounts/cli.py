@@ -11,9 +11,7 @@ from app.accounts.services import register_user
 @with_appcontext
 def create_admin_command(email):
     """E-posta ve gizli parola girdisiyle yönetici hesabı oluşturur."""
-    password = click.prompt(
-        "Parola", hide_input=True, confirmation_prompt="Parolayı tekrar girin"
-    )
+    password = click.prompt("Parola", hide_input=True, confirmation_prompt="Parolayı tekrar girin")
     try:
         user = register_user(email, password, role="admin")
     except ValueError as exc:

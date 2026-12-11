@@ -3,33 +3,21 @@
 {% block title %}Etkinlik Oluştur{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <h1>Etkinlik Oluştur</h1>
-    <p>Yeni bir etkinlik planlamak için aşağıdaki bilgileri doldurun.</p>
-
-    <!-- Hata ve Başarı Mesajları Alanı -->
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            <div class="mb-3">
-                {% for category, message in messages %}
-                    <div class="alert alert-{{ 'danger' if category == 'error' else 'success' }} alert-dismissible fade show" role="alert">
-                        {{ message }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                    </div>
-                {% endfor %}
-            </div>
-        {% endif %}
-    {% endwith %}
+<div style="background-color: #F7F8FC; padding: 40px 20px; min-height: 80vh;">
+    <div class="event-create-card" style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 32px; width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+        <a href="{{ url_for('events.index') }}" style="display: inline-block; color: #2B3A67; font-weight: 600; text-decoration: none; margin-bottom: 20px;">← Etkinliklere Dön</a>
+        <h1 style="color: #172554; margin: 0 0 10px; font-size: 28px;">Etkinlik Oluştur</h1>
+        <p style="color: #64748B; margin: 0 0 30px; line-height: 1.6;">Yeni bir etkinlik planlamak için aşağıdaki bilgileri doldurun.</p>
 
     <form action="{{ url_for('events.create') }}" method="post">
-        <div class="form-group mb-3">
-            <label for="title">Etkinlik Başlığı</label>
-            <input id="title" name="title" type="text" class="form-control" required placeholder="Örn: Yazılım Semineri">
+        <div class="form-group" style="margin-bottom: 20px;">
+            <label for="title" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Etkinlik Başlığı</label>
+            <input id="title" name="title" type="text" required placeholder="Örn: Yazılım Semineri" style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
         </div>
 
-        <div class="form-group mb-3">
-            <label for="category">Kategori</label>
-            <select id="category" name="category" class="form-control" required>
+        <div class="form-group" style="margin-bottom: 20px;">
+            <label for="category" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Kategori</label>
+            <select id="category" name="category" required style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
                 <option value="">Seçiniz</option>
                 <option value="Eğitim">Eğitim</option>
                 <option value="Konser">Konser</option>
@@ -40,9 +28,9 @@
         </div>
 
         <!-- Salon Seçim Alanı (TG-117 / TG-118 ve Veritabanı Uyumluluğu) -->
-        <div class="form-group mb-3">
-            <label for="venue">Salon <span class="text-danger">*</span></label>
-            <select id="venue" name="venue_id" class="form-control" required>
+        <div class="form-group" style="margin-bottom: 20px;">
+            <label for="venue" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Salon <span style="color: #B91C1C;">*</span></label>
+            <select id="venue" name="venue_id" required style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
                 {% if venues %}
                     <option value="" disabled selected>Salon Seçiniz...</option>
                     {% for v in venues %}
@@ -54,30 +42,31 @@
             </select>
         </div>
 
-        <div class="form-group mb-3">
-            <label for="start_time">Başlangıç Tarihi ve Saati</label>
-            <input id="start_time" name="start_time" type="datetime-local" class="form-control" required>
+        <div class="form-group" style="margin-bottom: 20px;">
+            <label for="start_time" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Başlangıç Tarihi ve Saati</label>
+            <input id="start_time" name="start_time" type="datetime-local" required style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
         </div>
 
-        <div class="form-group mb-3">
-            <label for="end_time">Bitiş Tarihi ve Saati</label>
-            <input id="end_time" name="end_time" type="datetime-local" class="form-control" required>
+        <div class="form-group" style="margin-bottom: 20px;">
+            <label for="end_time" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Bitiş Tarihi ve Saati</label>
+            <input id="end_time" name="end_time" type="datetime-local" required style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
         </div>
 
-        <div class="form-group mb-3">
-            <label for="capacity">Etkinlik Kapasitesi</label>
-            <input id="capacity" name="capacity" type="number" class="form-control" min="1" required placeholder="Örn: 50">
+        <div class="form-group" style="margin-bottom: 20px;">
+            <label for="capacity" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Etkinlik Kapasitesi</label>
+            <input id="capacity" name="capacity" type="number" min="1" required placeholder="Örn: 50" style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
         </div>
 
-        <div class="form-group mb-3">
-            <label for="price">Bilet Fiyatı (TL)</label>
-            <input id="price" name="price" type="number" class="form-control" min="0" required placeholder="0" oninput="checkPrice()">
-            <small id="price_text" class="form-text text-muted">Ücretsiz etkinlikler için 0 giriniz.</small>
+        <div class="form-group" style="margin-bottom: 20px;">
+            <label for="price" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Bilet Fiyatı (TL)</label>
+            <input id="price" name="price" type="number" min="0" step="0.01" required placeholder="0" oninput="checkPrice()" style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
+            <small id="price_text" style="display: block; margin-top: 6px; color: #64748B; font-size: 13px;">Ücretsiz etkinlikler için 0 giriniz.</small>
         </div>
 
         <!-- Görev Kriteri: "Taslak Kaydet" Butonu (TG-118 Taslak Kayıt / Validasyon Altyapısı) -->
-        <button type="submit" class="btn btn-primary">Taslak Kaydet</button>
+        <button type="submit" style="width: 100%; padding: 14px; background-color: #2B3A67; color: #FFFFFF; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer;">Taslak Kaydet</button>
     </form>
+    </div>
 </div>
 
 <!-- 0 TL kontrolü için JS kodu -->
