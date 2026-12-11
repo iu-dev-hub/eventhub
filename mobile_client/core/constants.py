@@ -5,6 +5,9 @@ Bu dosya projede kullanılan sabitleri tanımlar.
 
 # User roles
 USER_ROLES = {"participant": "Katılımcı", "organizer": "Organizatör", "admin": "Yönetici"}
+ADMIN_USERNAME = "admin"  # BR-1.1: Varsayılan yönetici kullanıcı adı
+MAX_VENUE_NAME_LENGTH = 100
+MAX_VENUE_ADDRESS_LENGTH = 250
 
 # Event statuses
 EVENT_STATUSES = {

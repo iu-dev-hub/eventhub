@@ -12,18 +12,15 @@ ROUTE_REGISTER = "/register"
 ROUTE_EVENT_DETAIL = "/event-detail"
 ROUTE_PAYMENT = "/payment"
 ROUTE_PAYMENT_SUCCESS = "/payment-success"
-ROUTE_TICKET_DETAIL = "/ticket-detail"
+ROUTE_ADMIN_ADD_VENUE = "/admin/add-venue"
+ROUTE_ADMIN_ORGANIZERS = "/admin/organizers"
 
 # Alt gezinme çubuğundaki sekme sırası (BottomNavBar ile aynı sırada olmalıdır).
 NAV_ROUTES = (ROUTE_EVENTS, ROUTE_TICKETS, ROUTE_PROFILE)
 AUTH_ROUTES = (ROUTE_LOGIN, ROUTE_REGISTER)
-DETAIL_FLOW_ROUTES = (
-    ROUTE_EVENT_DETAIL,
-    ROUTE_PAYMENT,
-    ROUTE_PAYMENT_SUCCESS,
-    ROUTE_TICKET_DETAIL,
-)
-VALID_ROUTES = (*NAV_ROUTES, *AUTH_ROUTES, *DETAIL_FLOW_ROUTES)
+DETAIL_FLOW_ROUTES = (ROUTE_EVENT_DETAIL, ROUTE_PAYMENT, ROUTE_PAYMENT_SUCCESS)
+ADMIN_ROUTES = (ROUTE_ADMIN_ADD_VENUE, ROUTE_ADMIN_ORGANIZERS)
+VALID_ROUTES = (*NAV_ROUTES, *AUTH_ROUTES, *DETAIL_FLOW_ROUTES, *ADMIN_ROUTES)
 
 DEFAULT_ROUTE = ROUTE_EVENTS
 
@@ -31,6 +28,11 @@ DEFAULT_ROUTE = ROUTE_EVENTS
 def is_auth_route(route: str) -> bool:
     """Rota kimlik doğrulama ekranlarından biriyse True döndürür."""
     return route in AUTH_ROUTES
+
+
+def is_admin_route(route: str) -> bool:
+    """Rota yalnızca yöneticiye (admin) açık ekranlardan biriyse True döndürür."""
+    return route in ADMIN_ROUTES
 
 
 def index_for_route(route: str) -> int:

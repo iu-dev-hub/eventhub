@@ -47,6 +47,14 @@ from mobile_client.services.participation_service import (
     is_event_sales_closed,
     is_seat_lock_expired,
 )
+from mobile_client.services.venue_service import (
+    VenueResult,
+    VenueService,
+    dict_to_venue,
+    validate_venue_address,
+    validate_venue_capacity,
+    validate_venue_name,
+)
 
 __all__ = [
     "ALL_CATEGORIES_LABEL",
@@ -64,12 +72,15 @@ __all__ = [
     "ReservationResult",
     "TicketCategoryOption",
     "TicketDisplayItem",
+    "VenueResult",
+    "VenueService",
     "calculate_price_summary",
     "calculate_refund_percentage",
     "dict_to_event",
     "dict_to_seat",
     "dict_to_ticket",
     "dict_to_user",
+    "dict_to_venue",
     "filter_and_sort_events",
     "filter_events_by_category",
     "is_event_sales_closed",
@@ -86,4 +97,7 @@ __all__ = [
     "validate_role",
     "validate_student_number",
     "validate_terms",
+    "validate_venue_address",
+    "validate_venue_capacity",
+    "validate_venue_name",
 ]

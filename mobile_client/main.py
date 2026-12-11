@@ -11,6 +11,8 @@ from mobile_client.core.constants import (
 )
 from mobile_client.core.routes import (
     DEFAULT_ROUTE,
+    ROUTE_ADMIN_ADD_VENUE,
+    ROUTE_ADMIN_ORGANIZERS,
     ROUTE_EVENT_DETAIL,
     ROUTE_EVENTS,
     ROUTE_LOGIN,
@@ -20,6 +22,7 @@ from mobile_client.core.routes import (
     ROUTE_REGISTER,
     ROUTE_TICKET_DETAIL,
     ROUTE_TICKETS,
+    is_admin_route,
     is_auth_route,
     normalize_route,
     route_for_index,
@@ -34,7 +37,10 @@ from mobile_client.services.participation_service import (
     ParticipationService,
     ReservationResult,
 )
+from mobile_client.services.venue_service import VenueService
 from mobile_client.views import (
+    build_admin_organizers_view,
+    build_admin_venue_view,
     build_checkout_payment_view,
     build_event_detail_view,
     build_events_view,
@@ -71,6 +77,7 @@ def build_view_for_route(
     on_checkout_success: Optional[Callable[[CheckoutResult], None]] = None,
     on_ticket_cancelled: Optional[Callable[[CancelTicketResult], None]] = None,
     on_back: Optional[Callable[[], None]] = None,
+    venue_service: Optional[VenueService] = None,
 ) -> ft.View:
     """Verilen rotaya karşılık gelen sayfa görünümünü oluşturur."""
     normalized = normalize_route(route)
@@ -110,10 +117,35 @@ def build_view_for_route(
             page=page,
         )
     if normalized == ROUTE_PROFILE:
+        current_user = auth_service.current_user if auth_service else None
+        pending_count = 0
+        if auth_service and current_user and current_user.role == "admin":
+            try:
+                pending_count = len(auth_service.get_pending_organizers())
+            except Exception:
+                pending_count = 0
         return build_profile_view(
             on_nav_change=on_nav_change,
             user=current_user,
             on_logout=on_logout,
+            on_navigate=on_navigate,
+            pending_organizer_count=pending_count,
+        )
+    if normalized == ROUTE_ADMIN_ADD_VENUE:
+        current_user = auth_service.current_user if auth_service else None
+        return build_admin_venue_view(
+            venue_service=venue_service,
+            current_user=current_user,
+            on_back=lambda: on_navigate(ROUTE_PROFILE) if on_navigate else None,
+            page=page,
+        )
+    if normalized == ROUTE_ADMIN_ORGANIZERS:
+        current_user = auth_service.current_user if auth_service else None
+        return build_admin_organizers_view(
+            auth_service=auth_service,
+            current_user=current_user,
+            on_back=lambda: on_navigate(ROUTE_PROFILE) if on_navigate else None,
+            page=page,
         )
     if normalized == ROUTE_EVENT_DETAIL:
         return build_event_detail_view(
@@ -155,7 +187,7 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
     service = auth_service or AuthService()
     participation_service = ParticipationService()
     checkout_service = CheckoutService(participation_service=participation_service)
-    my_tickets_service = MyTicketsService()
+    venue_service = VenueService()
     state = {
         "prefill_email": "",
         "prefs": None,
@@ -226,6 +258,11 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
             normalized = ROUTE_LOGIN
         elif is_auth_route(normalized) and service.is_authenticated:
             normalized = DEFAULT_ROUTE
+        elif is_admin_route(normalized) and (
+            service.current_user is None or service.current_user.role != "admin"
+        ):
+            show_toast(page, "Bu sayfaya yalnızca yöneticiler (admin) erişebilir.", is_error=True)
+            normalized = DEFAULT_ROUTE
 
         page.route = normalized
         page.views.clear()
@@ -253,6 +290,7 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
                 on_checkout_success=handle_checkout_success,
                 on_ticket_cancelled=handle_ticket_cancelled,
                 on_back=lambda: render_route(ROUTE_EVENTS),
+                venue_service=venue_service,
             )
         )
         page.update()
