@@ -65,20 +65,6 @@
                     En fazla 4 bilet seçebilirsiniz. Seçili bilet: <strong id="selected-ticket-count">0</strong> / 4
                 </p>
 
-                <div class="form-group" style="margin-top: 12px;">
-                    <label for="temperature-range-select" style="display: block; font-weight: 600; margin-bottom: 4px;">
-                        Sıcaklık Aralığı Seçeneği
-                    </label>
-                    <select id="temperature-range-select" name="temperature_range" style="padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1;">
-                        <option value="16-18°C">16-18°C (Serin)</option>
-                        <option value="19-21°C" selected>19-21°C (İdeal / Standart)</option>
-                        <option value="22-24°C">22-24°C (Ilık)</option>
-                    </select>
-                    <small id="temperature-range-info" style="display: block; margin-top: 4px; color: #475569;">
-                        Seçili sıcaklık aralığı: <strong id="selected-temperature-value">19-21°C (İdeal / Standart)</strong>
-                    </small>
-                </div>
-
                 <p
                     id="sales-status-message"
                     role="status"
@@ -219,8 +205,6 @@
     const remainingQuotaEl = document.getElementById("remaining-quota-value");
     const timersContainer = document.getElementById("multi-ticket-timers");
     const salesStatusEl = document.getElementById("sales-status-message");
-    const tempSelectEl = document.getElementById("temperature-range-select");
-    const tempValueEl = document.getElementById("selected-temperature-value");
 
     const waitlistBox = document.getElementById("waitlist-box");
     const joinWaitlistBtn = document.getElementById("join-waitlist-btn");
@@ -243,7 +227,6 @@
     const storageKey = "eventhub_tickets_v2_count_" + eventId;
     const entriesKey = "eventhub_tickets_v2_entries_" + eventId;
     const waitlistKey = "eventhub_waitlist_joined_" + eventId;
-    const tempKey = "eventhub_temp_range_" + eventId;
 
     function parseDateSafe(rawVal) {
         if (!rawVal || typeof rawVal !== "string") return null;
@@ -294,23 +277,6 @@
 
         return { closed: false, reason: "" };
     }
-
-    function syncTemperatureUI() {
-        if (!tempSelectEl) return;
-        const saved = sessionStorage.getItem(tempKey);
-        if (saved && Array.from(tempSelectEl.options).some((opt) => opt.value === saved)) {
-            tempSelectEl.value = saved;
-        }
-        if (tempValueEl) {
-            const selectedOpt = tempSelectEl.options[tempSelectEl.selectedIndex];
-            tempValueEl.textContent = selectedOpt ? selectedOpt.textContent : tempSelectEl.value;
-        }
-    }
-
-    tempSelectEl?.addEventListener("change", () => {
-        sessionStorage.setItem(tempKey, tempSelectEl.value);
-        syncTemperatureUI();
-    });
 
     function readEntries() {
         try {
@@ -664,7 +630,6 @@
         }
     });
 
-    syncTemperatureUI();
     renderView();
     setInterval(() => {
         refreshClocks();
