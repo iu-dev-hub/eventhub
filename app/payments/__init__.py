@@ -1,4 +1,5 @@
 """Ödeme modülü: koltuk kilitleme ve ödeme API'si."""
+
 from flask import Blueprint
 
 # Blueprint adı kurallara göre "payments" olmalı
