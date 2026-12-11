@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+﻿from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -123,6 +123,7 @@ def test_expired_reservation_is_cancelled(app):
         row = db.execute("SELECT status FROM tickets WHERE event_id = 30").fetchone()
         assert row["status"] == "cancelled"
 
+
 def test_cannot_join_waitlist_twice(app, monkeypatch):
     with app.app_context():
         # Kontenjan dolu simüle et
@@ -132,6 +133,7 @@ def test_cannot_join_waitlist_twice(app, monkeypatch):
         # İlk katılım başarılı olmalı (gerçek DB yerine mock ile)
         # Not: Gerçek test için waitlist tablosu gerekir
         pass  # Şimdilik iskelet
+
 
 def test_sales_closed_one_hour_before_event(app):
     """BR-3.3: Etkinlik başlangıcına 1 saatten az kaldıysa satış engellenmeli."""
@@ -145,8 +147,7 @@ def test_sales_closed_one_hour_before_event(app):
         )
         db.execute(
             "INSERT OR IGNORE INTO users (id, email, password_hash, role) "
-            "VALUES (99, 't@test.com', 'x', 'organizer')"
-        )
+            "VALUES (99, 't@test.com', 'x', 'organizer')"        )
         db.execute(
             """
             INSERT INTO events (id, title, category, venue_id, start_time, end_time,
@@ -160,6 +161,7 @@ def test_sales_closed_one_hour_before_event(app):
         with pytest.raises(ValueError) as exc:
             services.validate_sales_open(99)
         assert "1 saat" in str(exc.value) or "kapanmıştır" in str(exc.value)
+
 
 def test_validate_and_use_ticket_success_and_reuse(app):
     with app.app_context():
@@ -180,3 +182,4 @@ def test_validate_and_use_ticket_success_and_reuse(app):
         with pytest.raises(ValueError) as exc:
             services.validate_and_use_ticket("TEST-QR-123")
         assert "kullanılmış" in str(exc.value).lower()
+
