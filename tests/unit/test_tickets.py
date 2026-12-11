@@ -142,16 +142,12 @@ def test_sales_closed_one_hour_before_event(app):
         # 30 dakika sonra başlayacak etkinlik ekle
         soon = (datetime.now(timezone.utc) + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
         db.execute(
-            (
-                "INSERT OR IGNORE INTO venues (id, name, address, capacity) "
-                "VALUES (99, 'Test', 'Addr', 100)"
-            )
+            "INSERT OR IGNORE INTO venues (id, name, address, capacity) "
+            "VALUES (99, 'Test', 'Addr', 100)"
         )
         db.execute(
-            (
-                "INSERT OR IGNORE INTO users (id, email, password_hash, role) "
-                "VALUES (99, 't@test.com', 'x', 'organizer')"
-            )
+            "INSERT OR IGNORE INTO users (id, email, password_hash, role) "
+            "VALUES (99, 't@test.com', 'x', 'organizer')"
         )
         db.execute(
             """
