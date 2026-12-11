@@ -11,46 +11,56 @@ import os
 # Sahte verilerin (mock data) nerede bulunduğu
 MOCK_DATA_DIR = "api"
 
+
 def load_mock_data(filename):
     """Load mock data from a JSON file."""
     try:
-        with open(os.path.join("app", MOCK_DATA_DIR, filename), 'r', encoding='utf-8') as f:
+        with open(os.path.join("app", MOCK_DATA_DIR, filename), "r", encoding="utf-8") as f:
             return json.load(f)
     except FileNotFoundError:
         print(f"Warning: {filename} not found in {MOCK_DATA_DIR}")
         return []
 
+
 def get_venues():
     """Get mock venue data."""
     return load_mock_data("venues.json")
+
 
 def get_users():
     """Get mock user data."""
     return load_mock_data("users.json")
 
+
 def get_events():
     """Get mock event data."""
     return load_mock_data("events.json")
+
 
 def get_seats():
     """Get mock seat data."""
     return load_mock_data("seats.json")
 
+
 def get_tickets():
     """Get mock ticket data."""
     return load_mock_data("tickets.json")
+
 
 def get_payments():
     """Get mock payment data."""
     return load_mock_data("payments.json")
 
+
 def get_reservations():
     """Get mock reservation data."""
     return load_mock_data("reservations.json")
 
+
 def get_reservation_seats():
     """Get mock reservation seat data."""
     return load_mock_data("reservation_seats.json")
+
 
 # Örnek kullanım
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+
 """POST /events/<int:event_id>/publish entegrasyon testleri (TG-174, PB-04).
 
 İş Kuralları ve Güvenlik:
@@ -57,8 +58,8 @@ def seeded_db(app):
             "INSERT INTO events ("
             "id, title, category, venue_id, start_time, "
             "end_time, capacity, price, status, organizer_id"
-            ") VALUES (1, 'Rock Festivali', 'Konser', 1, '2026-12-01T18:00', "
-            "'2026-12-01T22:00', 80, 100.0, 'draft', ?)",
+            ") VALUES (1, 'Rock Festivali', 'Konser', 1, '2027-12-01T18:00', "
+            "'2027-12-01T22:00', 80, 100.0, 'draft', ?)",
             (ORGANIZER,),
         )
 
@@ -67,8 +68,8 @@ def seeded_db(app):
             "INSERT INTO events ("
             "id, title, category, venue_id, start_time, "
             "end_time, capacity, price, status, organizer_id"
-            ") VALUES (2, 'Sabah Caz', 'Konser', 1, '2026-12-01T10:00', "
-            "'2026-12-01T14:00', 50, 50.0, 'published', ?)",
+            ") VALUES (2, 'Sabah Caz', 'Konser', 1, '2027-12-01T10:00', "
+            "'2027-12-01T14:00', 50, 50.0, 'published', ?)",
             (OTHER_ORGANIZER,),
         )
 
@@ -77,8 +78,8 @@ def seeded_db(app):
             "INSERT INTO events ("
             "id, title, category, venue_id, start_time, "
             "end_time, capacity, price, status, organizer_id"
-            ") VALUES (3, 'Öğle Caz', 'Konser', 1, '2026-12-01T12:00', "
-            "'2026-12-01T16:00', 40, 50.0, 'draft', ?)",
+            ") VALUES (3, 'Öğle Caz', 'Konser', 1, '2027-12-01T12:00', "
+            "'2027-12-01T16:00', 40, 50.0, 'draft', ?)",
             (ORGANIZER,),
         )
 
@@ -305,8 +306,8 @@ def test_publish_rejects_draft_with_missing_fields_and_capacity_overflow_400(see
             "INSERT INTO events ("
             "id, title, category, venue_id, start_time, end_time, "
             "capacity, price, status, organizer_id"
-            ") VALUES (4, '   ', '', 2, '2026-12-03T10:00', "
-            "'2026-12-03T12:00', 50, 10.0, 'draft', ?)",
+            ") VALUES (4, '   ', '', 2, '2027-12-03T10:00', "
+            "'2027-12-03T12:00', 50, 10.0, 'draft', ?)",
             (ORGANIZER,),
         )
         db.commit()

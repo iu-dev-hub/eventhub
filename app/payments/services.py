@@ -48,6 +48,7 @@ def lock_seats(seats, event_id=DEFAULT_EVENT_ID, now=None):
     # BEGIN IMMEDIATE: yazma kilidini hemen alır, eş zamanlı yarış durumunda
     # kilit alınıncaya kadar kısa süreli tekrar dener.
     import time
+
     for attempt in range(5):
         try:
             db.execute("BEGIN IMMEDIATE")
@@ -133,54 +134,6 @@ def unlock_seats(seats, event_id=DEFAULT_EVENT_ID, now=None):
         db.rollback()
         raise
 
-def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
-    """Koltukların güncel durumlarını döner.
-
-    Süresi dolan kilitler varsa sorgulamadan önce serbest bırakılır.
-    `seats` None ise ilgili etkinliğe ait kayıtlı tüm koltuklar döner.
-    `seats` liste ise listedeki her koltuk (kayıt yoksa 'available' olarak eklenerek) döner.
-    """
-    now = now or datetime.now()
-    db = get_db()
-
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        _release_expired(db, now)
-
-        if seats is not None:
-            for code in seats:
-                db.execute(
-                    "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
-                    (event_id, code),
-                )
-            placeholders = ",".join("?" for _ in seats)
-            rows = db.execute(
-                f"SELECT seat_code, status, locked_until FROM seats "
-                f"WHERE event_id = ? AND seat_code IN ({placeholders}) "
-                f"ORDER BY seat_code",
-                [event_id, *seats],
-            ).fetchall()
-        else:
-            rows = db.execute(
-                "SELECT seat_code, status, locked_until FROM seats "
-                "WHERE event_id = ? ORDER BY seat_code",
-                (event_id,),
-            ).fetchall()
-
-        db.commit()
-        return [
-            {
-                "seat_code": row["seat_code"],
-                "status": row["status"],
-                "locked_until": row["locked_until"],
-            }
-            for row in rows
-        ]
-    except sqlite3.Error:
-        db.rollback()
-        raise
-
-
 
 def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
     """Koltukların güncel durumlarını döner.
@@ -228,301 +181,6 @@ def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
     except sqlite3.Error:
         db.rollback()
         raise
-
-
-
-def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
-    """Koltukların güncel durumlarını döner.
-
-    Süresi dolan kilitler varsa sorgulamadan önce serbest bırakılır.
-    `seats` None ise ilgili etkinliğe ait kayıtlı tüm koltuklar döner.
-    `seats` liste ise listedeki her koltuk (kayıt yoksa 'available' olarak eklenerek) döner.
-    """
-    now = now or datetime.now()
-    db = get_db()
-
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        _release_expired(db, now)
-
-        if seats is not None:
-            for code in seats:
-                db.execute(
-                    "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
-                    (event_id, code),
-                )
-            placeholders = ",".join("?" for _ in seats)
-            rows = db.execute(
-                f"SELECT seat_code, status, locked_until FROM seats "
-                f"WHERE event_id = ? AND seat_code IN ({placeholders}) "
-                f"ORDER BY seat_code",
-                [event_id, *seats],
-            ).fetchall()
-        else:
-            rows = db.execute(
-                "SELECT seat_code, status, locked_until FROM seats "
-                "WHERE event_id = ? ORDER BY seat_code",
-                (event_id,),
-            ).fetchall()
-
-        db.commit()
-        return [
-            {
-                "seat_code": row["seat_code"],
-                "status": row["status"],
-                "locked_until": row["locked_until"],
-            }
-            for row in rows
-        ]
-    except sqlite3.Error:
-        db.rollback()
-        raise
-
-
-
-def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
-    """Koltukların güncel durumlarını döner.
-
-    Süresi dolan kilitler varsa sorgulamadan önce serbest bırakılır.
-    `seats` None ise ilgili etkinliğe ait kayıtlı tüm koltuklar döner.
-    `seats` liste ise listedeki her koltuk (kayıt yoksa 'available' olarak eklenerek) döner.
-    """
-    now = now or datetime.now()
-    db = get_db()
-
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        _release_expired(db, now)
-
-        if seats is not None:
-            for code in seats:
-                db.execute(
-                    "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
-                    (event_id, code),
-                )
-            placeholders = ",".join("?" for _ in seats)
-            rows = db.execute(
-                f"SELECT seat_code, status, locked_until FROM seats "
-                f"WHERE event_id = ? AND seat_code IN ({placeholders}) "
-                f"ORDER BY seat_code",
-                [event_id, *seats],
-            ).fetchall()
-        else:
-            rows = db.execute(
-                "SELECT seat_code, status, locked_until FROM seats "
-                "WHERE event_id = ? ORDER BY seat_code",
-                (event_id,),
-            ).fetchall()
-
-        db.commit()
-        return [
-            {
-                "seat_code": row["seat_code"],
-                "status": row["status"],
-                "locked_until": row["locked_until"],
-            }
-            for row in rows
-        ]
-    except sqlite3.Error:
-        db.rollback()
-        raise
-
-
-
-def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
-    """Koltukların güncel durumlarını döner.
-
-    Süresi dolan kilitler varsa sorgulamadan önce serbest bırakılır.
-    `seats` None ise ilgili etkinliğe ait kayıtlı tüm koltuklar döner.
-    `seats` liste ise listedeki her koltuk (kayıt yoksa 'available' olarak eklenerek) döner.
-    """
-    now = now or datetime.now()
-    db = get_db()
-
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        _release_expired(db, now)
-
-        if seats is not None:
-            for code in seats:
-                db.execute(
-                    "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
-                    (event_id, code),
-                )
-            placeholders = ",".join("?" for _ in seats)
-            rows = db.execute(
-                f"SELECT seat_code, status, locked_until FROM seats "
-                f"WHERE event_id = ? AND seat_code IN ({placeholders}) "
-                f"ORDER BY seat_code",
-                [event_id, *seats],
-            ).fetchall()
-        else:
-            rows = db.execute(
-                "SELECT seat_code, status, locked_until FROM seats "
-                "WHERE event_id = ? ORDER BY seat_code",
-                (event_id,),
-            ).fetchall()
-
-        db.commit()
-        return [
-            {
-                "seat_code": row["seat_code"],
-                "status": row["status"],
-                "locked_until": row["locked_until"],
-            }
-            for row in rows
-        ]
-    except sqlite3.Error:
-        db.rollback()
-        raise
-
-
-
-def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
-    """Koltukların güncel durumlarını döner.
-
-    Süresi dolan kilitler varsa sorgulamadan önce serbest bırakılır.
-    `seats` None ise ilgili etkinliğe ait kayıtlı tüm koltuklar döner.
-    `seats` liste ise listedeki her koltuk (kayıt yoksa 'available' olarak eklenerek) döner.
-    """
-    now = now or datetime.now()
-    db = get_db()
-
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        _release_expired(db, now)
-
-        if seats is not None:
-            for code in seats:
-                db.execute(
-                    "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
-                    (event_id, code),
-                )
-            placeholders = ",".join("?" for _ in seats)
-            rows = db.execute(
-                f"SELECT seat_code, status, locked_until FROM seats "
-                f"WHERE event_id = ? AND seat_code IN ({placeholders}) "
-                f"ORDER BY seat_code",
-                [event_id, *seats],
-            ).fetchall()
-        else:
-            rows = db.execute(
-                "SELECT seat_code, status, locked_until FROM seats "
-                "WHERE event_id = ? ORDER BY seat_code",
-                (event_id,),
-            ).fetchall()
-
-        db.commit()
-        return [
-            {
-                "seat_code": row["seat_code"],
-                "status": row["status"],
-                "locked_until": row["locked_until"],
-            }
-            for row in rows
-        ]
-    except sqlite3.Error:
-        db.rollback()
-        raise
-
-
-
-def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
-    """Koltukların güncel durumlarını döner.
-
-    Süresi dolan kilitler varsa sorgulamadan önce serbest bırakılır.
-    `seats` None ise ilgili etkinliğe ait kayıtlı tüm koltuklar döner.
-    `seats` liste ise listedeki her koltuk (kayıt yoksa 'available' olarak eklenerek) döner.
-    """
-    now = now or datetime.now()
-    db = get_db()
-
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        _release_expired(db, now)
-
-        if seats is not None:
-            for code in seats:
-                db.execute(
-                    "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
-                    (event_id, code),
-                )
-            placeholders = ",".join("?" for _ in seats)
-            rows = db.execute(
-                f"SELECT seat_code, status, locked_until FROM seats "
-                f"WHERE event_id = ? AND seat_code IN ({placeholders}) "
-                f"ORDER BY seat_code",
-                [event_id, *seats],
-            ).fetchall()
-        else:
-            rows = db.execute(
-                "SELECT seat_code, status, locked_until FROM seats "
-                "WHERE event_id = ? ORDER BY seat_code",
-                (event_id,),
-            ).fetchall()
-
-        db.commit()
-        return [
-            {
-                "seat_code": row["seat_code"],
-                "status": row["status"],
-                "locked_until": row["locked_until"],
-            }
-            for row in rows
-        ]
-    except sqlite3.Error:
-        db.rollback()
-        raise
-
-
-
-def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
-    """Koltukların güncel durumlarını döner.
-
-    Süresi dolan kilitler varsa sorgulamadan önce serbest bırakılır.
-    `seats` None ise ilgili etkinliğe ait kayıtlı tüm koltuklar döner.
-    `seats` liste ise listedeki her koltuk (kayıt yoksa 'available' olarak eklenerek) döner.
-    """
-    now = now or datetime.now()
-    db = get_db()
-
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        _release_expired(db, now)
-
-        if seats is not None:
-            for code in seats:
-                db.execute(
-                    "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
-                    (event_id, code),
-                )
-            placeholders = ",".join("?" for _ in seats)
-            rows = db.execute(
-                f"SELECT seat_code, status, locked_until FROM seats "
-                f"WHERE event_id = ? AND seat_code IN ({placeholders}) "
-                f"ORDER BY seat_code",
-                [event_id, *seats],
-            ).fetchall()
-        else:
-            rows = db.execute(
-                "SELECT seat_code, status, locked_until FROM seats "
-                "WHERE event_id = ? ORDER BY seat_code",
-                (event_id,),
-            ).fetchall()
-
-        db.commit()
-        return [
-            {
-                "seat_code": row["seat_code"],
-                "status": row["status"],
-                "locked_until": row["locked_until"],
-            }
-            for row in rows
-        ]
-    except sqlite3.Error:
-        db.rollback()
-        raise
-
 
 
 def _decide_payment(db, card_number, seats, event_id):
@@ -564,7 +222,6 @@ def _decide_payment(db, card_number, seats, event_id):
     return True, charge_result["message"]
 
 
-
 _FAILED_ATTEMPTS = {}
 MAX_FAILED_ATTEMPTS = 5
 FAILED_WINDOW_SECONDS = 300
@@ -582,7 +239,11 @@ def check_rate_limit(client_id: str, now=None) -> bool:
     try:
         from flask import current_app
 
-        if current_app and current_app.config.get("TESTING") and not current_app.config.get("ENABLE_RATE_LIMIT"):
+        if (
+            current_app
+            and current_app.config.get("TESTING")
+            and not current_app.config.get("ENABLE_RATE_LIMIT")
+        ):
             return True
     except RuntimeError:
         pass
@@ -599,7 +260,11 @@ def record_failed_attempt(client_id: str, now=None):
     try:
         from flask import current_app
 
-        if current_app and current_app.config.get("TESTING") and not current_app.config.get("ENABLE_RATE_LIMIT"):
+        if (
+            current_app
+            and current_app.config.get("TESTING")
+            and not current_app.config.get("ENABLE_RATE_LIMIT")
+        ):
             return
     except RuntimeError:
         pass
@@ -743,9 +408,7 @@ def _export_log(db):
         }
         for row in rows
     ]
-    LOG_FILE.write_text(
-        json.dumps(logs, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    LOG_FILE.write_text(json.dumps(logs, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def get_user_tickets(user_id: int):
@@ -763,13 +426,15 @@ def get_user_tickets(user_id: int):
     tickets = []
     for row in rows:
         seats_data = json.loads(row["seats"]) if row["seats"] else []
-        tickets.append({
-            "reservation_id": row["reservation_id"],
-            "ticket_code": row["ticket_code"],
-            "status": row["status"],
-            "created_at": row["created_at"],
-            "amount": row["amount"],
-            "event_id": row["event_id"],
-            "seats": seats_data,
-        })
+        tickets.append(
+            {
+                "reservation_id": row["reservation_id"],
+                "ticket_code": row["ticket_code"],
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "amount": row["amount"],
+                "event_id": row["event_id"],
+                "seats": seats_data,
+            }
+        )
     return tickets

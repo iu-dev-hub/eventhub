@@ -113,6 +113,7 @@ def test_detail_template_shows_publish_form_only_for_draft_owner_organizer(app):
             event=draft_event,
             user_role="organizer",
             current_user_id=10,
+            can_publish_event=True,
         )
 
     assert "Taslak" in html
@@ -200,8 +201,8 @@ def index_seeded(app):
     with app.app_context():
         db = get_db()
         db.execute(
-            "INSERT INTO users (id, email, password_hash, role) "
-            "VALUES (10, 'org10@example.com', 'x', 'organizer')"
+            "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
+            "VALUES (10, 'org10@example.com', 'x', 'organizer', 1)"
         )
         db.execute(
             "INSERT INTO users (id, email, password_hash, role) "
@@ -299,3 +300,45 @@ def test_index_shows_detail_links_for_admin_without_publish_button(index_seeded,
     assert 'href="/events/102"' in html
     assert "Detayları Gör" in html
     assert "btn-publish" not in html
+
+
+@pytest.mark.parametrize(
+    ("role", "user_id"),
+    [
+        (None, None),
+        ("participant", 50),
+        ("organizer", 10),
+        ("organizer", 99),
+        ("admin", 1),
+    ],
+)
+def test_detail_template_shows_buy_ticket_link_for_published_event(app, role, user_id):
+    """Yayınlanmış etkinlikte tüm roller için '/tickets/select/<id>' Bilet Al linki görünür."""
+    event = _make_event(id=42, status="published", price=150)
+    with app.test_request_context("/events/42"):
+        html = render_template(
+            "events/detail.html",
+            event=event,
+            user_role=role,
+            current_user_id=user_id,
+        )
+
+    assert "Bilet Al" in html
+    assert 'href="/tickets/select/42"' in html
+
+
+@pytest.mark.parametrize("hidden_status", ["draft", "cancelled", "paused"])
+def test_detail_template_hides_buy_ticket_link_when_not_published(app, hidden_status):
+    """Taslak, iptal edilmiş veya yayın dışı durumlarda Bilet Al bağlantısı gizlenir."""
+    event = _make_event(id=42, status=hidden_status, organizer_id=10)
+    with app.test_request_context("/events/42"):
+        html = render_template(
+            "events/detail.html",
+            event=event,
+            user_role="organizer",
+            current_user_id=10,
+            can_publish_event=(hidden_status == "draft"),
+        )
+
+    assert "Bilet Al" not in html
+    assert "/tickets/select/" not in html
