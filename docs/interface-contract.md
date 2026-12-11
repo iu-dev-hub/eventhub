@@ -496,36 +496,8 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 
 - QR kod okutulduğunda `validate_and_use_ticket(qr_code)` çağrılır.
 - Bilet `paid` ise `used` yapılır ve giriş kaydı oluşturulur.
-- Daha önce kullanılmış veya geçersiz biletler reddedilir.
-
-### 3.3 Ödeme Ekranına Aktarılan Veri Sözleşmesi (TG-318)
-
-Bilet seçimi tamamlandıktan sonra Ödemeler modülüne aşağıdaki veri gönderilir.
-
-| Alan | Tip | Zorunlu | Açıklama |
-|------|-----|---------|----------|
-| reservation_id | INTEGER | Evet | Rezervasyon ID |
-| event_id | INTEGER | Evet | Etkinlik ID |
-| user_id | INTEGER | Evet | Kullanıcı ID |
-| total_amount | REAL | Evet | Toplam tutar |
-| reserved_at | TEXT (ISO) | Evet | Rezervasyon zamanı |
-| expires_at | TEXT (ISO) | Evet | 15 dk bitiş zamanı |
-| tickets | ARRAY | Evet | Bilet detayları |
-
-**Örnek:**
-
-```json
-{
-  "reservation_id": 123,
-  "event_id": 45,
-  "user_id": 7,
-  "total_amount": 300.00,
-  "reserved_at": "2026-12-10T16:30:00Z",
-  "expires_at": "2026-12-10T16:45:00Z",
-  "tickets": [
-    {"ticket_type": "standard", "quantity": 2, "unit_price": 150.00}
-  ]
-}
+- Daha önce `used` veya geçersiz biletler reddedilir.
+- Aynı QR kodun tekrar kullanımı engellenir.
 
 ## 4. Payments
 
