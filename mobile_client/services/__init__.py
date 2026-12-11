@@ -1,5 +1,11 @@
 """EventHub Mobile Client Services Package."""
 
+from mobile_client.services.api_client import (
+    DEFAULT_API_BASE_URL,
+    ApiResponse,
+    BackendApiClient,
+    resolve_optional_api_client,
+)
 from mobile_client.services.auth_service import (
     AuthResult,
     AuthService,
@@ -52,11 +58,14 @@ from mobile_client.services.venue_service import (
 
 __all__ = [
     "ALL_CATEGORIES_LABEL",
+    "ApiResponse",
     "AuthResult",
     "AuthService",
+    "BackendApiClient",
     "CheckoutResult",
     "CheckoutService",
     "CheckoutSummary",
+    "DEFAULT_API_BASE_URL",
     "EventDetail",
     "EventService",
     "LoginAttemptTracker",
@@ -77,6 +86,7 @@ __all__ = [
     "is_seat_lock_expired",
     "normalize_search_text",
     "parse_iso_datetime",
+    "resolve_optional_api_client",
     "search_events",
     "sort_events_by_nearest_date",
     "validate_card_details",

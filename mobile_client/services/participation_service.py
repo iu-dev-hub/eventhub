@@ -21,6 +21,7 @@ from mobile_client.core.routes import ROUTE_PAYMENT
 from mobile_client.models.event import Event
 from mobile_client.models.seat import Seat
 from mobile_client.models.ticket import Ticket
+from mobile_client.services.api_client import BackendApiClient, resolve_optional_api_client
 from mobile_client.services.event_service import (
     DEFAULT_API_DIR,
     EventService,
@@ -175,7 +176,22 @@ class ParticipationService:
         venues_json_path: Optional[Path] = None,
         seats_json_path: Optional[Path] = None,
         tickets_json_path: Optional[Path] = None,
+        api_client: Optional[BackendApiClient] = None,
     ) -> None:
+        has_custom = any(
+            p is not None
+            for p in (
+                api_dir,
+                events_json_path,
+                venues_json_path,
+                seats_json_path,
+                tickets_json_path,
+            )
+        )
+        self.api_client = resolve_optional_api_client(
+            api_client=api_client,
+            has_custom_local_path=has_custom,
+        )
         base_dir = Path(api_dir) if api_dir else DEFAULT_API_DIR
         self.events_json_path = (
             Path(events_json_path) if events_json_path else base_dir / "events.json"
@@ -187,10 +203,14 @@ class ParticipationService:
         self.tickets_json_path = (
             Path(tickets_json_path) if tickets_json_path else base_dir / "tickets.json"
         )
-        self.event_service = EventService(events_json_path=self.events_json_path)
+        self.event_service = EventService(
+            events_json_path=self.events_json_path,
+            api_client=self.api_client,
+        )
         self._waitlist: Dict[int, Set[int]] = {}
         self._in_memory_seat_overrides: Dict[Tuple[int, str], Tuple[str, Optional[str]]] = {}
         self._in_memory_tickets: List[Ticket] = []
+        self.last_fallback_message: str = ""
 
     def _read_json_list(self, path: Path) -> List[Dict[str, Any]]:
         if not path.exists():
@@ -447,6 +467,25 @@ class ParticipationService:
         locked_until_str = (current + timedelta(minutes=TIMEOUT_FOR_PAYMENT_RESERVATION)).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
+
+        self.last_fallback_message = ""
+        if self.api_client is not None:
+            lock_resp = self.api_client.post(
+                "/api/seats/lock",
+                json_body={"seats": cleaned_codes},
+            )
+            if lock_resp.ok and isinstance(lock_resp.data, dict):
+                expires_at = lock_resp.data.get("expiresAt")
+                if isinstance(expires_at, str) and expires_at.strip():
+                    locked_until_str = expires_at.strip()
+            elif not lock_resp.fallback_needed:
+                return ReservationResult(
+                    success=False,
+                    message=lock_resp.error or "Koltuk(lar) zaten kilitli veya dolu.",
+                    error_code="SEAT_UNAVAILABLE",
+                )
+            else:
+                self.last_fallback_message = lock_resp.error
 
         for code in cleaned_codes:
             self._in_memory_seat_overrides[(int(event_id), code)] = ("locked", locked_until_str)

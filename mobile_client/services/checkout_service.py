@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from mobile_client.core.constants import MAX_TICKETS_PER_EVENT, VALID_CARD_LENGTH
 from mobile_client.core.routes import ROUTE_PAYMENT_SUCCESS
 from mobile_client.models.event import Event
+from mobile_client.services.api_client import BackendApiClient, resolve_optional_api_client
 from mobile_client.services.event_service import DEFAULT_API_DIR
 from mobile_client.services.participation_service import (
     ParticipationService,
@@ -108,7 +109,12 @@ class CheckoutService:
         self,
         api_dir: Optional[Path] = None,
         participation_service: Optional[ParticipationService] = None,
+        api_client: Optional[BackendApiClient] = None,
     ) -> None:
+        self.api_client = resolve_optional_api_client(
+            api_client=api_client,
+            has_custom_local_path=api_dir is not None,
+        )
         base_dir = Path(api_dir) if api_dir else DEFAULT_API_DIR
         self.api_dir = base_dir
         self.events_json_path = base_dir / "events.json"
@@ -116,7 +122,11 @@ class CheckoutService:
         self.tickets_json_path = base_dir / "tickets.json"
         self.payments_json_path = base_dir / "payments.json"
         self.ticket_types_json_path = base_dir / "ticket_types.json"
-        self.participation_service = participation_service or ParticipationService(api_dir=base_dir)
+        self.participation_service = participation_service or ParticipationService(
+            api_dir=base_dir,
+            api_client=self.api_client,
+        )
+        self.last_fallback_message: str = ""
 
     def _read_json_list(self, path: Path) -> List[Dict[str, Any]]:
         if not path.exists():
@@ -365,6 +375,57 @@ class CheckoutService:
         chosen_seats = [str(s).strip() for s in (seat_codes or []) if str(s).strip()][
             :requested_qty
         ]
+
+        self.last_fallback_message = ""
+        if self.api_client is not None and not summary.is_free and summary.final_total > 0:
+            pay_resp = self.api_client.post(
+                "/api/payment/pay",
+                json_body={
+                    "cardNumber": "".join(ch for ch in str(card_number or "") if ch.isdigit()),
+                    "amount": summary.final_total,
+                    "seats": chosen_seats,
+                    "eventId": int(event_id),
+                    "userId": effective_uid,
+                    "idempotencyKey": f"mob-{event_id}-{effective_uid}-{secrets.token_hex(4)}",
+                },
+            )
+            if pay_resp.ok and isinstance(pay_resp.data, dict):
+                if pay_resp.data.get("success") is False:
+                    return CheckoutResult(
+                        success=False,
+                        message=str(pay_resp.data.get("message") or "Ödeme onaylanmadı."),
+                        error_code="PAYMENT_FAILED",
+                    )
+                remote_qrs = pay_resp.data.get("qr_codes")
+                if not isinstance(remote_qrs, list) or not remote_qrs:
+                    single_qr = pay_resp.data.get("qr_code")
+                    if isinstance(single_qr, str) and single_qr:
+                        remote_qrs = [single_qr]
+                    else:
+                        remote_qrs = [
+                            f"QR-{event_id}-{idx + 1}-{secrets.token_hex(3).upper()}"
+                            for idx in range(requested_qty)
+                        ]
+                return CheckoutResult(
+                    success=True,
+                    message=str(
+                        pay_resp.data.get("message") or "Satın alma işleminiz başarıyla tamamlandı."
+                    ),
+                    event_title=detail.event.title,
+                    category_name=summary.category_name,
+                    quantity=requested_qty,
+                    total_paid=summary.final_total,
+                    seat_codes=chosen_seats,
+                    qr_codes=[str(q) for q in remote_qrs],
+                    redirect_route=ROUTE_PAYMENT_SUCCESS,
+                )
+            if not pay_resp.fallback_needed:
+                return CheckoutResult(
+                    success=False,
+                    message=pay_resp.error or "Ödeme işlemi reddedildi.",
+                    error_code="PAYMENT_FAILED",
+                )
+            self.last_fallback_message = pay_resp.error
 
         # Bilet kayıtlarını oluştur (BR-3.6: benzersiz QR kod)
         tickets_data = self._read_json_list(self.tickets_json_path)

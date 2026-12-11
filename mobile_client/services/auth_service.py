@@ -24,6 +24,7 @@ from mobile_client.core.constants import (
     REGISTER_ROLES,
 )
 from mobile_client.models.user import User
+from mobile_client.services.api_client import BackendApiClient, resolve_optional_api_client
 
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
 DEFAULT_USERS_JSON_PATH = Path(__file__).resolve().parents[2] / "app" / "api" / "users.json"
@@ -224,10 +225,15 @@ class AuthService:
         users_file: Optional[Path] = None,
         attempt_tracker: Optional[LoginAttemptTracker] = None,
         simulate_network_error: bool = False,
+        api_client: Optional[BackendApiClient] = None,
     ):
         self.users_file = Path(users_file) if users_file else DEFAULT_USERS_JSON_PATH
         self.attempt_tracker = attempt_tracker or LoginAttemptTracker()
         self.simulate_network_error = simulate_network_error
+        self.api_client = resolve_optional_api_client(
+            api_client=api_client,
+            has_custom_local_path=users_file is not None,
+        )
         self.current_token: Optional[str] = None
         self.current_user: Optional[User] = None
 
@@ -259,8 +265,9 @@ class AuthService:
         for record in self.load_users():
             rec_email = str(record.get("email", "")).strip().lower()
             rec_username = str(record.get("username", "")).strip().lower()
-            if rec_email == cleaned or (cleaned == ADMIN_USERNAME
-                                        and rec_username == ADMIN_USERNAME):
+            if rec_email == cleaned or (
+                cleaned == ADMIN_USERNAME and rec_username == ADMIN_USERNAME
+            ):
                 return dict_to_user(record)
         if cleaned == ADMIN_USERNAME:
             return _build_default_admin_user()
@@ -283,7 +290,9 @@ class AuthService:
         return True
 
     def logout(self) -> None:
-        """Aktif lokal oturumu ve token bilgisini temizler."""
+        """Aktif lokal oturumu ve (varsa) backend oturumunu temizler."""
+        if self.api_client is not None:
+            self.api_client.post("/accounts/logout")
         self.current_token = None
         self.current_user = None
 
@@ -356,8 +365,9 @@ class AuthService:
             )
 
         approved_user = dict_to_user(target_record)
-        full_name = (f"{approved_user.first_name} {approved_user.last_name}".strip()
-                     or approved_user.email)
+        full_name = (
+            f"{approved_user.first_name} {approved_user.last_name}".strip() or approved_user.email
+        )
         return AuthResult(
             success=True,
             message=f"{full_name} organizatör olarak onaylandı.",
@@ -398,6 +408,48 @@ class AuthService:
                     f"kilitlendi ({remaining_minutes} dakika sonra tekrar deneyin)."
                 ),
             )
+
+        if self.api_client is not None and not self.simulate_network_error:
+            api_resp = self.api_client.post(
+                "/accounts/login",
+                json_body={"email": cleaned_email, "password": password},
+            )
+            if (
+                api_resp.ok
+                and isinstance(api_resp.data, dict)
+                and isinstance(api_resp.data.get("user"), dict)
+            ):
+                remote_user = dict_to_user(api_resp.data["user"])
+                if remote_user.role == "organizer" and not remote_user.approved:
+                    return AuthResult(
+                        success=False,
+                        error_code="organizer_not_approved",
+                        message=(
+                            "Organizatör hesabınız henüz yönetici tarafından onaylanmadı. "
+                            "Onaylandıktan sonra giriş yapabilirsiniz (BR-1.5)."
+                        ),
+                    )
+                self.attempt_tracker.reset(cleaned_email)
+                token = f"evh_{secrets.token_urlsafe(24)}"
+                self.current_token = token
+                self.current_user = remote_user
+                return AuthResult(
+                    success=True,
+                    message=f"Hoş geldiniz, {remote_user.first_name}!",
+                    user=remote_user,
+                    token=token,
+                )
+            if not api_resp.fallback_needed:
+                err_code = "invalid_credentials"
+                if api_resp.status_code == 429:
+                    err_code = "account_locked"
+                elif api_resp.status_code == 403:
+                    err_code = "organizer_not_approved"
+                return AuthResult(
+                    success=False,
+                    error_code=err_code,
+                    message=api_resp.error or "Hatalı e-posta veya şifre.",
+                )
 
         try:
             user = self.find_user_by_email(cleaned_email)
@@ -490,6 +542,44 @@ class AuthService:
             )
 
         cleaned_email = email.strip().lower()
+
+        if self.api_client is not None and not self.simulate_network_error:
+            api_resp = self.api_client.post(
+                "/accounts/register",
+                json_body={
+                    "first_name": first_name.strip(),
+                    "last_name": last_name.strip(),
+                    "email": cleaned_email,
+                    "password": password,
+                    "password_confirm": password_confirm,
+                    "role": role,
+                    "is_student": bool(is_student),
+                    "student_number": (
+                        student_number.strip() if is_student and student_number else None
+                    ),
+                    "notify_email": bool(notify_email),
+                    "terms_accepted": bool(terms_accepted),
+                },
+            )
+            if api_resp.ok and isinstance(api_resp.data, dict):
+                raw_user = api_resp.data.get("user") if "user" in api_resp.data else api_resp.data
+                if isinstance(raw_user, dict) and "email" in raw_user:
+                    user_obj = dict_to_user(raw_user)
+                    msg = api_resp.data.get("message") or (
+                        "Kayıt tamamlandı! Organizatör hesabınız yönetici onayından sonra "
+                        "sisteme giriş yapabilir ve etkinlik oluşturabilir (BR-1.5)."
+                        if role == "organizer"
+                        else "Kayıt başarıyla tamamlandı. Şimdi giriş yapabilirsiniz."
+                    )
+                    return AuthResult(success=True, message=str(msg), user=user_obj)
+            elif not api_resp.fallback_needed:
+                return AuthResult(
+                    success=False,
+                    error_code="duplicate_email"
+                    if api_resp.status_code == 409
+                    else "validation_error",
+                    message=api_resp.error or "Kayıt işlemi tamamlanamadı.",
+                )
 
         try:
             users = self.load_users()
