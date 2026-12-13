@@ -532,9 +532,10 @@ const salesStatusEl = document.getElementById("sales-status-message");
         const isQuotaZero = initialQuota <= 0 || effectiveQuota <= 0;
         syncWaitlistUI(isQuotaZero);
 
-        if (!hasValidEventId) {
+       const isBareTicketsIndex = window.location.pathname.replace(/\/+$/, "") === "/tickets" && !queryEventId && !pathMatch;
+        if (!hasValidEventId && !isBareTicketsIndex) {
             buyBtn.disabled = true;
-            limitInfoEl.textContent = "Geçerli bir eventId seçilmediği için bilet seçimi devre dışı bırakıldı.";
+            limitInfoEl.textContent = "Geçerli bir etkinlik seçilmediği için bilet seçimi devre dışı bırakıldı.";
             return;
         }
 
