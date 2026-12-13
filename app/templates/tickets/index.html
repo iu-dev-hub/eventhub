@@ -35,13 +35,15 @@
                 <strong>Konum:</strong>
                 {{ ev.location | default("Henüz belirtilmedi", true) }}
             </p>
+           {% set raw_price = event_price if event_price is defined and event_price is not none else (ev.price if ev.price is defined and ev.price is not none else 0) %}
+            {% set numeric_price = raw_price | float %}
             <p>
                 <strong>Bilet Fiyatı:</strong>
                 <span id="ticket-price-value">
-                    {% if event_price | float == 0 %}
+                    {% if numeric_price == 0 %}
                         Ücretsiz
                     {% else %}
-                        {{ event_price }} TL
+                        {{ raw_price }} TL
                     {% endif %}
                 </span>
             </p>
