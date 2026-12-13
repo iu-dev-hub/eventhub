@@ -271,3 +271,64 @@ def test_accept_header_quality_edge_cases_prefer_json(negotiation_db, client, ac
     assert response.mimetype == "application/json"
     assert response.is_json
     assert response.get_json()["id"] == 201
+
+
+@pytest.mark.parametrize(
+    ("event_id", "user_id", "role"),
+    [
+        (201, None, None),
+        (201, PARTICIPANT, "participant"),
+        (201, ORGANIZER, "organizer"),
+        (201, OTHER_ORGANIZER, "organizer"),
+        (201, ADMIN, "admin"),
+        (202, PARTICIPANT, "participant"),
+    ],
+)
+def test_published_event_detail_shows_buy_ticket_link(
+    negotiation_db, client, event_id, user_id, role
+):
+    """Yayınlanmış etkinlik HTML detayında 'Bilet Al' bağlantısı görünür."""
+    if user_id is not None:
+        login(client, user_id, role)
+
+    response = client.get(f"/events/{event_id}", headers={"Accept": BROWSER_ACCEPT})
+    assert response.status_code == 200
+    assert response.mimetype == "text/html"
+
+    html = response.get_data(as_text=True)
+    assert "Bilet Al" in html
+    assert f'href="/tickets/select/{event_id}"' in html
+
+
+@pytest.mark.parametrize(("user_id", "role"), [(ORGANIZER, "organizer"), (ADMIN, "admin")])
+def test_draft_and_cancelled_event_detail_hide_buy_ticket_link(
+    negotiation_db, client, user_id, role
+):
+    """Taslak ve iptal edilmiş etkinliklerin HTML detayında 'Bilet Al' bağlantısı görünmez."""
+    with negotiation_db.app_context():
+        db = get_db()
+        db.execute(
+            "INSERT INTO events "
+            "(id, title, category, venue_id, start_time, end_time, "
+            "capacity, price, status, organizer_id) "
+            "VALUES (204, 'İptal Edilen Etkinlik', 'Konser', 1, "
+            "'2026-12-28T19:00', '2026-12-28T21:00', 120, 90.0, 'cancelled', ?)",
+            (ORGANIZER,),
+        )
+        db.commit()
+
+    login(client, user_id, role)
+
+    draft_resp = client.get("/events/203", headers={"Accept": BROWSER_ACCEPT})
+    assert draft_resp.status_code == 200
+    draft_html = draft_resp.get_data(as_text=True)
+    assert "Taslak" in draft_html
+    assert "Bilet Al" not in draft_html
+    assert "/tickets/select/" not in draft_html
+
+    cancelled_resp = client.get("/events/204", headers={"Accept": BROWSER_ACCEPT})
+    assert cancelled_resp.status_code == 200
+    cancelled_html = cancelled_resp.get_data(as_text=True)
+    assert "İptal Edildi" in cancelled_html
+    assert "Bilet Al" not in cancelled_html
+    assert "/tickets/select/" not in cancelled_html

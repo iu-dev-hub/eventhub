@@ -30,25 +30,57 @@
 
     <div class="row row-cols-1 row-cols-md-2 g-4" id="tickets-list">
         {% for ticket in tickets %}
-        <div class="col server-ticket-col" data-ticket-status="{{ ticket.status or '' }}">
-            <div class="card h-100 shadow-sm border-0 border-start border-4 border-primary ticket-card">
+        {% set t_code = ticket.qr_code or ticket.ticket_code or ticket.ticketId or 'TKT-00000' %}
+        {% set t_status = ticket.status | default('paid', true) %}
+        <div class="col">
+            <div class="card h-100 shadow-sm border-0 border-start border-4 border-primary ticket-card" data-qr-code="{{ t_code }}" data-ticket-status="{{ t_status }}">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <span class="badge bg-primary text-uppercase font-monospace ticket-code">
-                            {{ ticket.ticket_code or ticket.ticketId or 'TKT-00000' }}
+                            {{ t_code }}
                         </span>
-                        {% if ticket.status in ['confirmed', 'paid'] %}
-                        <span class="badge bg-success status-badge">Geçerli</span>
-                        {% elif ticket.status == 'cancelled' %}
-                        <span class="badge bg-secondary status-badge">İptal Edildi</span>
+                        {% if t_status == 'used' %}
+                        <span class="badge bg-secondary status-badge">Daha Önce Kullanıldı</span>
+                        {% elif t_status == 'verified' %}
+                        <span class="badge bg-info text-dark status-badge">Giriş İçin Doğrulandı</span>
+                        {% elif t_status in ['confirmed', 'paid'] %}
+                        <span class="badge bg-success status-badge">Henüz Kullanılmadı</span>
+                        {% elif t_status == 'cancelled' %}
+                        <span class="badge bg-danger status-badge">İptal Edildi</span>
                         {% else %}
-                        <span class="badge bg-warning text-dark status-badge">{{ ticket.status }}</span>
+                        <span class="badge bg-warning text-dark status-badge">{{ t_status }}</span>
                         {% endif %}
                     </div>
 
                     <h5 class="card-title text-dark mb-2 ticket-event-title">
                         {{ ticket.event_title or 'Etkinlik Adı' }}
                     </h5>
+
+                    <div class="d-flex justify-content-between align-items-center bg-light border rounded p-2 mb-3">
+                        <div>
+                            <div class="small text-muted">Bilet QR Kodu</div>
+                            <code class="fw-bold text-dark qr-code-value">{{ t_code }}</code>
+                        </div>
+                        <span class="badge bg-white text-dark border font-monospace">QR: {{ t_code }}</span>
+                    </div>
+
+                    {% if t_status == 'used' %}
+                    <div class="alert alert-secondary py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Bu bilet daha önce girişte kullanılmıştır.
+                    </div>
+                    {% elif t_status == 'verified' %}
+                    <div class="alert alert-info py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Biletiniz giriş için doğrulanmıştır.
+                    </div>
+                    {% elif t_status in ['confirmed', 'paid'] %}
+                    <div class="alert alert-success py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Biletiniz henüz kullanılmadı; etkinlik girişinde okutabilirsiniz.
+                    </div>
+                    {% else %}
+                    <div class="alert alert-warning py-2 px-3 small mb-3 entry-status-message" role="status">
+                        Bilet durumu: {{ t_status }}.
+                    </div>
+                    {% endif %}
 
                     <ul class="list-unstyled text-muted small mb-3">
                         <li class="mb-1">
@@ -82,196 +114,152 @@
         </div>
         {% endfor %}
     </div>
+    {% endif %}
+
+    <section class="card mt-5 shadow-sm border-0" id="organizer-checkin-section" aria-labelledby="organizer-checkin-heading">
+        <div class="card-body p-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
+                <div>
+                    <h2 class="h4 mb-1" id="organizer-checkin-heading">Organizatör QR Okutma ve Giriş Takibi</h2>
+                    <p class="text-muted small mb-0">
+                        Bilet QR kodunu okutarak geçerli/geçersiz biletleri kontrol edin ve giriş yapan katılımcıları takip edin.
+                    </p>
+                </div>
+                <span class="badge bg-dark" id="checked-in-count-badge">Giriş Yapan: 1</span>
+            </div>
+
+            <form id="organizer-qr-form" class="row g-2 align-items-end mb-3">
+                <div class="col-sm-8 col-md-6">
+                    <label for="organizer-qr-input" class="form-label">QR / Bilet Kodu</label>
+                    <input
+                        type="text"
+                        id="organizer-qr-input"
+                        class="form-control"
+                        placeholder="Örn: QR-101 veya TKT-00001"
+                        autocomplete="off"
+                    >
+                </div>
+                <div class="col-sm-4 col-md-3">
+                    <button type="submit" id="organizer-qr-submit" class="btn btn-primary w-100">
+                        QR Okut
+                    </button>
+                </div>
+            </form>
+
+            <div id="organizer-qr-feedback" class="alert d-none mb-3" role="alert" aria-live="polite"></div>
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm align-middle mb-0" id="organizer-attendance-table">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Katılımcı</th>
+                            <th>QR / Bilet Kodu</th>
+                            <th>Etkinlik</th>
+                            <th>Giriş Durumu</th>
+                            <th>Giriş Saati</th>
+                        </tr>
+                    </thead>
+                    <tbody id="organizer-attendance-body">
+                        <tr data-qr="QR-101" data-entry-state="unused">
+                            <td>Can Yılmaz</td>
+                            <td><code>QR-101</code></td>
+                            <td>Yazılım Semineri</td>
+                            <td><span class="badge bg-success entry-state-badge">Henüz Kullanılmadı</span></td>
+                            <td class="entry-time-cell">-</td>
+                        </tr>
+                        <tr data-qr="QR-102" data-entry-state="verified">
+                            <td>Elif Kaya</td>
+                            <td><code>QR-102</code></td>
+                            <td>Yazılım Semineri</td>
+                            <td><span class="badge bg-info text-dark entry-state-badge">Giriş İçin Doğrulandı</span></td>
+                            <td class="entry-time-cell">-</td>
+                        </tr>
+                        <tr data-qr="QR-103" data-entry-state="used">
+                            <td>Mert Demir</td>
+                            <td><code>QR-103</code></td>
+                            <td>Yazılım Semineri</td>
+                            <td><span class="badge bg-secondary entry-state-badge">Daha Önce Kullanıldı</span></td>
+                            <td class="entry-time-cell">18:30</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
 </div>
 
 <script>
 (() => {
-    const MAX_TICKETS = 4;
-    const DURATION_MS = 15 * 60 * 1000;
-    const EXPIRES_KEY = "eventhub_payment_expires_at";
+    const form = document.getElementById("organizer-qr-form");
+    const input = document.getElementById("organizer-qr-input");
+    const feedback = document.getElementById("organizer-qr-feedback");
+    const tbody = document.getElementById("organizer-attendance-body");
+    const countBadge = document.getElementById("checked-in-count-badge");
 
-    const listEl = document.getElementById("tickets-list");
-    const emptyBox = document.getElementById("no-tickets-container");
-    const summaryCountEl = document.getElementById("total-active-tickets");
-    const summaryBox = document.getElementById("ticket-quota-summary");
+    if (!form || !input || !feedback || !tbody) return;
 
-    if (!listEl) return;
-
-    function getOrCreateExpiresAt() {
-        const raw = sessionStorage.getItem(EXPIRES_KEY);
-        const parsed = parseInt(raw || "0", 10);
-        if (!Number.isNaN(parsed) && parsed > 0) {
-            return parsed;
-        }
-        const nextExpiry = Date.now() + DURATION_MS;
-        sessionStorage.setItem(EXPIRES_KEY, String(nextExpiry));
-        return nextExpiry;
+    function refreshCheckedInCount() {
+        if (!countBadge) return;
+        const usedCount = Array.from(tbody.querySelectorAll("tr")).filter(
+            (tr) => tr.dataset.entryState === "used"
+        ).length;
+        countBadge.textContent = "Giriş Yapan: " + usedCount;
     }
 
-    function formatRemaining(ms) {
-        const totalSec = Math.max(0, Math.floor(ms / 1000));
-        const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
-        const secs = String(totalSec % 60).padStart(2, "0");
-        return `${mins}:${secs}`;
+    function setFeedback(alertClass, message) {
+        feedback.className = "alert alert-" + alertClass + " mb-3";
+        feedback.textContent = message;
+        feedback.classList.remove("d-none");
     }
 
-    function collectSessionReservedCount() {
-        let total = 0;
-        for (let i = 0; i < sessionStorage.length; i += 1) {
-            const key = sessionStorage.key(i);
-            if (!key) continue;
-            if (key.startsWith("eventhub_selected_tickets_") || key.startsWith("eventhub_tickets_v2_count_")) {
-                const val = parseInt(sessionStorage.getItem(key) || "0", 10);
-                if (!Number.isNaN(val) && val > 0) {
-                    total += val;
-                }
-            }
-        }
-        return Math.min(MAX_TICKETS, total);
+    function formatNow() {
+        const now = new Date();
+        return now.toTimeString().slice(0, 5);
     }
 
-    function setQuotaLimitNote(isAtLimit) {
-        if (!summaryBox) return;
-        let limitNoteEl = document.getElementById("ticket-quota-limit-note");
-        if (!isAtLimit) {
-            if (limitNoteEl) limitNoteEl.remove();
+    form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const code = (input.value || "").trim();
+        if (!code) {
+            setFeedback("warning", "Lütfen geçerli bir QR veya bilet kodu girin.");
             return;
         }
-        if (!limitNoteEl) {
-            limitNoteEl = document.createElement("span");
-            limitNoteEl.id = "ticket-quota-limit-note";
-            limitNoteEl.className = "text-danger";
-            limitNoteEl.textContent = " (En fazla 4 bilet sınırına ulaşıldı)";
-            summaryBox.appendChild(limitNoteEl);
+
+        const row = Array.from(tbody.querySelectorAll("tr")).find(
+            (tr) => (tr.dataset.qr || "").toLowerCase() === code.toLowerCase()
+        );
+
+        if (!row) {
+            setFeedback("danger", "Geçersiz bilet: '" + code + "' kodu sistemde bulunamadı.");
+            return;
         }
-    }
 
-    function buildPendingCard(count) {
-        const col = document.createElement("div");
-        col.className = "col";
-        col.id = "pending-session-ticket-card";
+        const state = row.dataset.entryState;
+        const badge = row.querySelector(".entry-state-badge");
+        const timeCell = row.querySelector(".entry-time-cell");
 
-        const card = document.createElement("div");
-        card.className = "card h-100 shadow-sm border-0 border-start border-4 border-warning ticket-card";
+        if (state === "used") {
+            setFeedback(
+                "danger",
+                "Uyarı: '" + code + "' kodlu bilet daha önce girişte kullanılmış! Tekrar giriş yapılamaz."
+            );
+            return;
+        }
 
-        const body = document.createElement("div");
-        body.className = "card-body";
-
-        const topRow = document.createElement("div");
-        topRow.className = "d-flex justify-content-between align-items-start mb-2";
-
-        const codeBadge = document.createElement("span");
-        codeBadge.className = "badge bg-warning text-dark text-uppercase font-monospace ticket-code";
-        codeBadge.textContent = "AYIRMA-BEKLIYOR";
-
-        const statusBadge = document.createElement("span");
-        statusBadge.className = "badge bg-warning text-dark status-badge";
-        statusBadge.id = "reserved-status-badge";
-        statusBadge.textContent = "Ayrıldı (ödeme bekleniyor)";
-
-        topRow.append(codeBadge, statusBadge);
-
-        const title = document.createElement("h5");
-        title.className = "card-title text-dark mb-2 ticket-event-title";
-        title.textContent = "Seçilen Etkinlik Biletleri";
-
-        const metaList = document.createElement("ul");
-        metaList.className = "list-unstyled text-muted small mb-3";
-
-        const qtyItem = document.createElement("li");
-        qtyItem.className = "mb-1";
-        const qtyLabel = document.createElement("strong");
-        qtyLabel.textContent = "Bilet Adedi:";
-        const qtyVal = document.createElement("span");
-        qtyVal.className = "text-dark fw-bold";
-        qtyVal.textContent = ` ${count} bilet`;
-        qtyItem.append(qtyLabel, qtyVal);
-
-        const timerItem = document.createElement("li");
-        timerItem.className = "mb-1";
-        const timerLabel = document.createElement("strong");
-        timerLabel.textContent = "Ödeme Süresi:";
-        const timerVal = document.createElement("span");
-        timerVal.className = "font-monospace text-dark fw-bold";
-        timerVal.id = "payment-countdown";
-        timerVal.textContent = "15:00";
-        timerItem.append(timerLabel, " ", timerVal);
-
-        metaList.append(qtyItem, timerItem);
-        body.append(topRow, title, metaList);
-
-        const footer = document.createElement("div");
-        footer.className = "card-footer bg-transparent border-top-0 d-flex justify-content-between align-items-center";
-
-        const footerNote = document.createElement("small");
-        footerNote.className = "text-muted";
-        footerNote.textContent = "Ayırma süresi 15 dakikadır";
-
-        const hintBadge = document.createElement("span");
-        hintBadge.className = "badge bg-light text-dark border";
-        hintBadge.id = "payment-timer-hint";
-        hintBadge.textContent = "Ödeme bekleniyor";
-
-        footer.append(footerNote, hintBadge);
-        card.append(body, footer);
-        col.appendChild(card);
-        return col;
-    }
-
-    const serverActiveCols = Array.from(document.querySelectorAll(".server-ticket-col")).filter((col) => {
-        const st = (col.dataset.ticketStatus || "").toLowerCase();
-        return st !== "cancelled" && st !== "refunded";
+        row.dataset.entryState = "used";
+        if (badge) {
+            badge.className = "badge bg-secondary entry-state-badge";
+            badge.textContent = "Giriş Yapıldı (Kullanıldı)";
+        }
+        if (timeCell) {
+            timeCell.textContent = formatNow();
+        }
+        refreshCheckedInCount();
+        setFeedback("success", "Geçerli bilet: '" + code + "' için giriş onaylandı.");
+        input.value = "";
     });
 
-    const sessionCount = collectSessionReservedCount();
-    const totalCount = Math.min(MAX_TICKETS, serverActiveCols.length + sessionCount);
-
-    if (summaryCountEl) {
-        summaryCountEl.textContent = String(totalCount);
-    }
-    setQuotaLimitNote(totalCount >= MAX_TICKETS);
-
-    if (sessionCount <= 0) {
-        sessionStorage.removeItem(EXPIRES_KEY);
-        if (emptyBox && serverActiveCols.length === 0) {
-            emptyBox.style.display = "";
-        }
-        return;
-    }
-
-    if (emptyBox) {
-        emptyBox.style.display = "none";
-    }
-
-    listEl.prepend(buildPendingCard(sessionCount));
-
-    const timerTextEl = document.getElementById("payment-countdown");
-    const statusBadgeEl = document.getElementById("reserved-status-badge");
-    const hintEl = document.getElementById("payment-timer-hint");
-    const expiresAt = getOrCreateExpiresAt();
-
-    const tick = () => {
-        const remaining = expiresAt - Date.now();
-        if (!timerTextEl) return;
-
-        if (remaining <= 0) {
-            timerTextEl.textContent = "00:00";
-            if (statusBadgeEl) {
-                statusBadgeEl.textContent = "Ayırma Süresi Doldu";
-                statusBadgeEl.className = "badge bg-secondary status-badge";
-            }
-            if (hintEl) {
-                hintEl.textContent = "Süre doldu";
-            }
-            clearInterval(intervalId);
-            return;
-        }
-
-        timerTextEl.textContent = formatRemaining(remaining);
-    };
-
-    tick();
-    const intervalId = setInterval(tick, 1000);
+    refreshCheckedInCount();
 })();
 </script>
 {% endblock %}

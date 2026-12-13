@@ -1,4 +1,5 @@
 """Koltuk kilitleme ve ödeme uç noktaları."""
+
 import sqlite3
 
 from flask import current_app, jsonify, render_template, request, session
@@ -87,11 +88,13 @@ def seats_status():
             event_id = data.get("event_id")
 
     status_list = services.get_seats_status(seats=seats, event_id=event_id)
-    return jsonify({
-        "success": True,
-        "event_id": event_id,
-        "seats": status_list,
-    }), 200
+    return jsonify(
+        {
+            "success": True,
+            "event_id": event_id,
+            "seats": status_list,
+        }
+    ), 200
 
 
 @bp.post("/api/seats/unlock")
@@ -104,17 +107,21 @@ def unlock_seats():
 
     ok, released = services.unlock_seats(seats)
     if not ok:
-        return jsonify({
-            "success": False,
-            "message": "Serbest bırakılacak kilitli koltuk bulunamadı",
-            "released": [],
-        }), 409
+        return jsonify(
+            {
+                "success": False,
+                "message": "Serbest bırakılacak kilitli koltuk bulunamadı",
+                "released": [],
+            }
+        ), 409
 
-    return jsonify({
-        "success": True,
-        "message": "Koltuk kilidi kaldırıldı",
-        "released": released,
-    }), 200
+    return jsonify(
+        {
+            "success": True,
+            "message": "Koltuk kilidi kaldırıldı",
+            "released": released,
+        }
+    ), 200
 
 
 @bp.get("/api/tickets/my-tickets")
@@ -129,14 +136,15 @@ def my_tickets_api():
 def handle_database_error(error):
     # Ayrıntı kullanıcıya gösterilmez (güvenlik), sunucu loguna yazılır
     current_app.logger.error("Veritabanı hatası: %s", error)
-    return jsonify({
-        "success": False,
-        "message": "Veritabanı hatası, lütfen tekrar deneyin.",
-    }), 500
+    return jsonify(
+        {
+            "success": False,
+            "message": "Veritabanı hatası, lütfen tekrar deneyin.",
+        }
+    ), 500
 
 
 @bp.get("/payments/")
 def payment_page():
     """Ödeme sayfası (arayüz)."""
     return render_template("payments/index.html")
-
