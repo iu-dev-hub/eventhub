@@ -565,8 +565,11 @@ const salesStatusEl = document.getElementById("sales-status-message");
         }
     }
 
+ const isBareTicketsIndex =
+        window.location.pathname.replace(/\/+$/, "") === "/tickets" && !queryEventId && !pathMatch;
+
     buyBtn.addEventListener("click", () => {
-        if (!hasValidEventId) {
+        if (!hasValidEventId && !isBareTicketsIndex) {
             renderView();
             return;
         }
