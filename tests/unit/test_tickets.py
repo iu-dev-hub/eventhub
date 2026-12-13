@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+﻿from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -147,8 +147,7 @@ def test_sales_closed_one_hour_before_event(app):
         )
         db.execute(
             "INSERT OR IGNORE INTO users (id, email, password_hash, role) "
-            "VALUES (99, 't@test.com', 'x', 'organizer')"
-        )
+            "VALUES (99, 't@test.com', 'x', 'organizer')"        )
         db.execute(
             """
             INSERT INTO events (id, title, category, venue_id, start_time, end_time,
@@ -183,3 +182,4 @@ def test_validate_and_use_ticket_success_and_reuse(app):
         with pytest.raises(ValueError) as exc:
             services.validate_and_use_ticket("TEST-QR-123")
         assert "kullanılmış" in str(exc.value).lower()
+
