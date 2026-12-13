@@ -526,6 +526,11 @@ Bilet seçimi tamamlandıktan sonra Ödemeler modülüne aşağıdaki veri gönd
     {"ticket_type": "standard", "quantity": 2, "unit_price": 150.00}
   ]
 }
+```
+
+Not (TG-318): Mevcut Payments sözleşmesi koltuk bazlı (seats) ve 10 dakikalık kilit (LOCK_MINUTES=10) kullanmaktadır.
+
+reservation_id + 15 dk (BR-3.5) hizalaması Scrum of Scrums Discussion # 141 kapsamında devam etmektedir.
 
 ## 4. Payments
 
