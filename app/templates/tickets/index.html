@@ -200,11 +200,10 @@
     const remainingQuotaEl = document.getElementById("remaining-quota-value");
     const timersContainer = document.getElementById("multi-ticket-timers");
     const eventIdAlert = document.getElementById("event-id-alert");
-
+const salesStatusEl = document.getElementById("sales-status-message");
     const waitlistBox = document.getElementById("waitlist-box");
     const joinWaitlistBtn = document.getElementById("join-waitlist-btn");
     const waitlistFeedback = document.getElementById("waitlist-feedback");
-
     if (!detailSection || !buyBtn || !selectedCountEl || !limitInfoEl) return;
 
     const urlParams = new URLSearchParams(window.location.search);
