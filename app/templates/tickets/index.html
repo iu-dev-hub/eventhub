@@ -704,14 +704,12 @@ const salesStatusEl = document.getElementById("sales-status-message");
                 if (waitlistFeedback) {
                     waitlistFeedback.textContent = "Bekleme listesine kaydınız alındı.";
                 }
-            } catch (_) {
-                // JSON gövdesi yoksa varsayılan hata mesajı kullanılır
+            } else {
+                const errorText = "Bekleme listesine kaydolunamadı. Lütfen tekrar deneyin.";
+                joinWaitlistBtn.disabled = false;
+                joinWaitlistBtn.textContent = previousText || "Bekleme Listesine Katıl";
+                setWaitlistMessage(errorText, true);
             }
-        } catch (_) {}
-
-            joinWaitlistBtn.disabled = false;
-            joinWaitlistBtn.textContent = previousText || "Bekleme Listesine Katıl";
-            setWaitlistMessage(errorText, true);
         } catch (_) {
             joinWaitlistBtn.disabled = false;
             joinWaitlistBtn.textContent = previousText || "Bekleme Listesine Katıl";
