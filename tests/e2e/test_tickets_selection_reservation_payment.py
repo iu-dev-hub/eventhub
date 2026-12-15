@@ -28,7 +28,8 @@ def test_e2e_ticket_selection_event_param_and_two_ticket_cap(page: Page, base_ur
     expect(buy_btn).to_be_disabled()
 
 
-def test_e2e_payment_page_and_pay_endpoint_outcomes(page: Page, base_url: str):
+def test_e2e_payment_page_and_pay_endpoint_outcomes(organizer_page: Page, base_url: str):
+    page = organizer_page
     page.goto(f"{base_url}/tickets/?event_id=1")
     buy_btn = page.locator("#buy-ticket-btn")
     expect(buy_btn).to_be_visible()
