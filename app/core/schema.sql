@@ -38,6 +38,16 @@ CREATE TABLE IF NOT EXISTS tickets (
     created_at TEXT NOT NULL,
     FOREIGN KEY (event_id) REFERENCES events(id)
 );
+
+-- Owner: team-tickets
+CREATE TABLE IF NOT EXISTS waitlist (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    event_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (user_id, event_id),
+    FOREIGN KEY (event_id) REFERENCES events(id)
+);
 -- Owner: team-accounts
 -- NOT: Eskiden burada DROP TABLE IF EXISTS users vardı. events.organizer_id -> users.id
 -- FK'si eklendiği için (PRAGMA foreign_keys = ON) init-db tekrar çalıştığında events

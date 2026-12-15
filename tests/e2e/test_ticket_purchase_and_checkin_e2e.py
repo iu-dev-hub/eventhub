@@ -4,7 +4,7 @@ from playwright.sync_api import Page, expect
 
 
 def test_tickets_page_purchase_selection_and_limit_flow(page: Page, base_url: str):
-    """Bilet alma/ayırma, kontenjan düşümü ve 4 bilet üst sınırını E2E doğrular."""
+    """Bilet alma/ayırma, kontenjan düşümü ve 2 bilet üst sınırını E2E doğrular."""
     page.goto(f"{base_url}/tickets/")
     expect(page).to_have_url(re.compile(r"/tickets/?$"))
 
@@ -14,16 +14,14 @@ def test_tickets_page_purchase_selection_and_limit_flow(page: Page, base_url: st
     expect(buy_btn).to_be_visible()
     buy_btn.click()
 
-    expect(limit_info).to_contain_text("Seçili bilet: 1 / 4")
+    expect(limit_info).to_contain_text("Seçili bilet: 1 / 2")
     expect(page.locator("#multi-ticket-timers .user-ticket-card")).to_have_count(1)
     expect(page.locator("#multi-ticket-timers")).to_contain_text("Ayrıldı (ödeme bekleniyor)")
 
-    # Üst sınır olan 4 bilete ulaşıldığında buton devre dışı kalmalı
-    buy_btn.click()
-    buy_btn.click()
+    # Üst sınır olan 2 bilete ulaşıldığında buton devre dışı kalmalı
     buy_btn.click()
     expect(buy_btn).to_be_disabled()
-    expect(limit_info).to_contain_text("4 bilet sınırına ulaştınız")
+    expect(limit_info).to_contain_text("2 bilet sınırına ulaştınız")
 
 
 def test_tickets_page_sold_out_waitlist_flow(page: Page, base_url: str):

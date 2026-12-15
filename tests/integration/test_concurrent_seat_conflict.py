@@ -64,12 +64,12 @@ def test_expired_lock_allows_new_user_to_lock(client):
         assert ok2 is False
         assert taken == ["B1"]
 
-        # 10. dakikada kilit süresi dolar; Kullanıcı 2 kilitleyebilir
+        # 15. dakikada kilit süresi dolar; Kullanıcı 2 kilitleyebilir
         ok3, _, expires = services.lock_seats(
-            ["B1"], event_id=1, now=start + timedelta(minutes=10), user_id=8
+            ["B1"], event_id=1, now=start + timedelta(minutes=15), user_id=8
         )
         assert ok3 is True
-        assert expires == start + timedelta(minutes=20)
+        assert expires == start + timedelta(minutes=30)
 
 
 def test_concurrent_payment_on_sold_seat_prevented(client):

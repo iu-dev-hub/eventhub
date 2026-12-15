@@ -11,7 +11,7 @@ SQLite veritabanını (`get_db()`) kullanır. İş kuralı kodları için `docs/
 |---|---|---|
 | 1. Accounts | team-accounts | Bu PR'da yalnızca Events'in kullandığı kısım özetlendi; ekip tamamlayacak |
 | 2. Events | team-events | Bu belge (TG-44) |
-| 3. Tickets | team-tickets | Ekip dolduracak |
+| 3. Tickets | team-tickets | Güncel `app/tickets/` sözleşmesi ve `BR-3.1..3.7` kuralları eklendi |
 | 4. Payments | team-payments | Güncel `app/payments/` sözleşmesi eklendi (TG-321) |
 
 ---
@@ -481,25 +481,40 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 
 > Sahibi: team-tickets
 
-### 3.1 Bilet Veri Modeli
+### 3.1 Bilet ve Bekleme Listesi Veri Modeli (`tickets`, `waitlist`)
 
-| Alan | Tip | Açıklama |
-|------|-----|----------|
-| id | INTEGER | Birincil anahtar |
-| event_id | INTEGER | Etkinlik referansı |
-| user_id | INTEGER | Kullanıcı referansı |
-| status | TEXT | reserved / paid / used / cancelled |
-| qr_code | TEXT UNIQUE | Giriş için benzersiz QR kod |
-| created_at | TEXT | Oluşturulma zamanı |
+| Alan (`tickets`) | Tip | Açıklama |
+|---|---|---|
+| `id` | INTEGER | Birincil anahtar |
+| `event_id` | INTEGER | Etkinlik referansı (`FOREIGN KEY -> events(id)`) |
+| `user_id` | INTEGER | Kullanıcı referansı |
+| `status` | TEXT | `reserved`, `paid`, `used`, `cancelled` |
+| `qr_code` | TEXT UNIQUE | Giriş için benzersiz QR kod |
+| `created_at` | TEXT | Oluşturulma zamanı (`UTC`) |
 
-### 3.2 Giriş Akışı (BR-3.6, 3.7)
+`waitlist` tablosu: `id`, `user_id`, `event_id`, `created_at`, `UNIQUE (user_id, event_id)`.
+
+### 3.2 HTTP Uç Noktaları ve Servis Sözleşmesi (`BR-3.1`–`BR-3.7`)
+
+- `GET /tickets/` ve `GET /tickets/select/<int:event_id>`: Etkinlik detayından `"Bilet Al"` bağlantısı `/tickets/select/<event_id>` üzerinden gerçek etkinlik verisini (`get_event_for_ticket_page`) yükler; `?event_id=` parametresini de destekler.
+- `POST /tickets/purchase`: Süresi dolan (`15 dk`, `BR-3.5`) rezervasyonları temizler ve `reserve_ticket(event_id, user_id)` çağırır.
+- `POST /tickets/<int:ticket_id>/cancel`: `cancel_ticket(ticket_id)` ile bileti `cancelled` yapar ve kontenjanı açar.
+- `POST /tickets/waitlist`: Kontenjan dolduğunda (`get_remaining_capacity(event_id) <= 0`) kullanıcıyı `join_waitlist(user_id, event_id)` ile bekleme listesine ekler (`BR-3.2`).
+- `GET /tickets/my-tickets`: Kullanıcının biletlerini ve organizatör QR okutma ekranını sunar.
+
+**İş Kuralları:**
+- `BR-3.1`: `MAX_TICKETS_PER_USER_PER_EVENT = 2` (kullanıcı başına etkinlik bazlı en fazla 2 aktif bilet).
+- `BR-3.3`: `validate_sales_open(event_id)` etkinlik başlangıcına `60` dakikadan az kala (`SALES_CLOSE_MINUTES = 60`) satışı/rezervasyonu `ValueError` ile engeller.
+- `BR-3.5`: `PAYMENT_TIMEOUT_MINUTES = 15`; `cancel_expired_reservations()` süresi dolan `reserved` biletleri `cancelled` yapar.
+
+### 3.3 Giriş Akışı (`BR-3.6`, `BR-3.7`)
 
 - QR kod okutulduğunda `validate_and_use_ticket(qr_code)` çağrılır.
 - Bilet `paid` ise `used` yapılır ve giriş kaydı oluşturulur.
-- Daha önce `used` veya geçersiz biletler reddedilir.
+- Daha önce `used`, `cancelled`, `reserved` veya geçersiz biletler `ValueError` ile reddedilir.
 - Aynı QR kodun tekrar kullanımı engellenir.
 
-### 3.3 Ödeme Ekranına Aktarılan Veri Sözleşmesi (TG-318)
+### 3.4 Ödeme Ekranına Aktarılan Veri Sözleşmesi (TG-318)
 
 Bilet seçimi tamamlandıktan sonra Ödemeler modülüne aşağıdaki veri gönderilir.
 

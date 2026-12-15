@@ -21,8 +21,8 @@ def test_tickets_event_id_access_and_invalid_event_handling(page: Page, base_url
     )
 
 
-def test_ticket_selection_four_cap_and_reservation_state(page: Page, base_url: str):
-    """En fazla 4 bilet seçimi, kontenjan/sayaç ve rezervasyon oluşturma durumunu doğrular."""
+def test_ticket_selection_two_cap_and_reservation_state(page: Page, base_url: str):
+    """BR-3.1: En fazla 2 bilet seçimi, kontenjan/sayaç ve rezervasyon durumunu doğrular."""
     page.goto(f"{base_url}/tickets/?event_id=1")
 
     buy_btn = page.locator("#buy-ticket-btn")
@@ -30,13 +30,12 @@ def test_ticket_selection_four_cap_and_reservation_state(page: Page, base_url: s
     timers_box = page.locator("#multi-ticket-timers")
 
     expect(buy_btn).to_be_enabled()
-    for count in range(1, 4):
-        buy_btn.click()
-        expect(limit_info).to_contain_text(f"Seçili bilet: {count} / 4")
+    buy_btn.click()
+    expect(limit_info).to_contain_text("Seçili bilet: 1 / 2")
 
     buy_btn.click()
     expect(buy_btn).to_be_disabled()
-    expect(limit_info).to_contain_text("En fazla 4 bilet sınırına ulaştınız (mevcut/seçili: 4).")
+    expect(limit_info).to_contain_text("En fazla 2 bilet sınırına ulaştınız (mevcut/seçili: 2).")
     expect(timers_box).to_be_visible()
     expect(timers_box).to_contain_text(re.compile(r"15|14|ayrıldı|ödeme", re.IGNORECASE))
 

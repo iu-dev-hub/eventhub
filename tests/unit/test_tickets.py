@@ -76,20 +76,22 @@ def test_ticket_purchase_and_cancellation_capacity_flow(app, monkeypatch):
         assert services.count_active_tickets(event_id=10) == initial_active
 
 
-def test_user_cannot_buy_more_than_4_tickets_for_same_event(app):
-    """US #208: Kullanıcı aynı etkinlik için 4’ten fazla bilet alamaz."""
+def test_user_cannot_buy_more_than_2_tickets_for_same_event(app):
+    """BR-3.1: Kullanıcı aynı etkinlik için 2'den fazla bilet alamaz (1, 2, 3 sınır testi)."""
     with app.app_context():
         db = get_db()
         _seed_event(db, 20)
 
-        # 4 bilet al
-        for _ in range(4):
-            services.purchase_ticket(event_id=20, user_id=5)
+        # 1. ve 2. bilet alınabilmeli
+        t1 = services.purchase_ticket(event_id=20, user_id=5)
+        t2 = services.purchase_ticket(event_id=20, user_id=5)
+        assert t1 > 0
+        assert t2 > t1
 
-        # 5. bilet engellenmeli
+        # 3. bilet engellenmeli
         with pytest.raises(ValueError) as exc:
             services.purchase_ticket(event_id=20, user_id=5)
-        assert "limit" in str(exc.value).lower() or "4" in str(exc.value)
+        assert "limit" in str(exc.value).lower() or "2" in str(exc.value)
 
 
 def test_different_users_can_buy_up_to_limit(app):

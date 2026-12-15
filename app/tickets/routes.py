@@ -8,8 +8,33 @@ from app.tickets import bp, services
 
 @bp.route("/")
 def index():
-    # Şablon kendi default değerlerini kullanır, çökmez
-    return render_template("tickets/index.html", event=None, tickets=[])
+    event_id = request.args.get("event_id", type=int) or request.args.get("eventId", type=int)
+    event = services.get_event_for_ticket_page(event_id) if event_id else None
+    can_purchase = event["can_purchase"] if event else True
+    return render_template(
+        "tickets/index.html",
+        event=event,
+        can_purchase=can_purchase,
+        tickets=[],
+    )
+
+
+@bp.route("/select/<int:event_id>")
+def select_event(event_id: int):
+    """Etkinlik detayından 'Bilet Al' bağlantısıyla ilgili etkinlik için bilet sayfasını açar."""
+    event = services.get_event_for_ticket_page(event_id)
+    if event is None:
+        flash("Etkinlik bulunamadı.", "error")
+        return (
+            render_template("tickets/index.html", event=None, can_purchase=False, tickets=[]),
+            404,
+        )
+    return render_template(
+        "tickets/index.html",
+        event=event,
+        can_purchase=event["can_purchase"],
+        tickets=[],
+    )
 
 
 @bp.route("/my-tickets")

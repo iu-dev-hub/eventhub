@@ -252,7 +252,7 @@ def test_seat_lock_validation_blocks_unlocked_expired_and_other_user_locks(
             ["L2"],
             event_id=1,
             user_id=7,
-            now=start + timedelta(minutes=10),
+            now=start + timedelta(minutes=15),
         )
         assert res_expired == {"success": False, "message": "Koltuk kilitli değil"}
 

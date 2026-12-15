@@ -10,8 +10,8 @@ from pathlib import Path
 from app.core.db import get_db
 from app.payments.gateway import get_payment_gateway
 
-# Koltuk kilidi süresi (dakika)
-LOCK_MINUTES = 10
+# Koltuk kilidi süresi (dakika) — BR-3.5 (Tickets ile hizalı: 15 dk)
+LOCK_MINUTES = 15
 
 # Geçerli kart numarası uzunluğu (BR-4.3)
 CARD_LENGTH = 16
@@ -393,7 +393,7 @@ def process_payment(
         _release_expired(db, now)
 
         event = db.execute(
-            "SELECT price FROM events WHERE id = ?",
+            "SELECT price, start_time FROM events WHERE id = ?",
             (event_id,),
         ).fetchone()
 
@@ -401,8 +401,22 @@ def process_payment(
             db.rollback()
             return {"success": False, "message": "Etkinlik bulunamadı"}
 
-        server_amount = float(event["price"]) * len(seats)
-        if server_amount <= 0:
+        is_student = False
+        if user_id is not None:
+            user_row = db.execute(
+                "SELECT is_student FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+            is_student = bool(user_row and user_row["is_student"])
+
+        unit_price = calculate_discounted_unit_price(
+            float(event["price"]),
+            event["start_time"],
+            is_student=is_student,
+            now=now,
+        )
+        server_amount = round(unit_price * len(seats), 2)
+        if float(event["price"]) > 0 and server_amount <= 0:
             db.rollback()
             return {"success": False, "message": "Geçersiz ödeme tutarı"}
 
@@ -438,12 +452,38 @@ def process_payment(
             )
             reservation_id = cursor_res.lastrowid
 
-            for code in seats:
+            for idx, code in enumerate(seats, start=1):
                 db.execute(
                     "INSERT INTO reservation_seats (reservation_id, event_id, "
                     "seat_code, created_at) VALUES (?, ?, ?, ?)",
                     (reservation_id, event_id, code, _iso(now)),
                 )
+                if user_id is not None:
+                    qr_val = ticket_code if len(seats) == 1 else f"{ticket_code}-{idx}"
+                    reserved_row = db.execute(
+                        "SELECT id FROM tickets "
+                        "WHERE event_id = ? AND user_id = ? AND status = 'reserved' "
+                        "ORDER BY id LIMIT 1",
+                        (event_id, user_id),
+                    ).fetchone()
+                    if reserved_row is not None:
+                        db.execute(
+                            "UPDATE tickets SET status = 'paid', qr_code = ? WHERE id = ?",
+                            (qr_val, reserved_row["id"]),
+                        )
+                    else:
+                        db.execute(
+                            "INSERT INTO tickets (event_id, user_id, status, qr_code, created_at) "
+                            "VALUES (?, ?, 'paid', ?, ?)",
+                            (event_id, user_id, qr_val, _iso(now)),
+                        )
+        elif user_id is not None:
+            # Ödeme başarısız olduğunda bekleyen bilet rezervasyonlarını iptal ederek kontenjanı aç
+            db.execute(
+                "UPDATE tickets SET status = 'cancelled' "
+                "WHERE event_id = ? AND user_id = ? AND status = 'reserved'",
+                (event_id, user_id),
+            )
 
         db.commit()
     except sqlite3.Error:
@@ -482,6 +522,37 @@ def _export_log(db):
         for row in rows
     ]
     LOG_FILE.write_text(json.dumps(logs, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def calculate_discounted_unit_price(
+    base_price: float,
+    start_time_str: str | None,
+    *,
+    is_student: bool = False,
+    now: datetime | None = None,
+) -> float:
+    """BR-4.1 (14+ gün erken kayıt %20) ve BR-4.2 (öğrenci %25) indirimlerini hesaplar."""
+    price = float(base_price)
+    if price <= 0:
+        return 0.0
+
+    current_dt = now or datetime.now()
+    if start_time_str:
+        try:
+            start_dt = datetime.fromisoformat(str(start_time_str).replace("Z", "+00:00"))
+            if start_dt.tzinfo is not None and current_dt.tzinfo is None:
+                start_dt = start_dt.replace(tzinfo=None)
+            elif start_dt.tzinfo is None and current_dt.tzinfo is not None:
+                current_dt = current_dt.replace(tzinfo=None)
+            if start_dt - current_dt >= timedelta(days=14):
+                price *= 0.80
+        except ValueError:
+            pass
+
+    if is_student:
+        price *= 0.75
+
+    return round(price, 2)
 
 
 def _format_event_datetime(value) -> str:
