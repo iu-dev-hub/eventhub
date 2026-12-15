@@ -337,42 +337,34 @@ Salon listeleme Events modülünde uygulanmıştır.
 
 `get_all_venues()` bir salon listesi döndürür; önceki taslakta geçen `list_venues(db)` ve `get_venue(db, venue_id)` isimli servisler mevcut uygulamanın sunulan sözleşmesi değildir. Diğer modüller için yeni servis arayüzleri gerektiğinde ayrıca tanımlanır.
 
-### 2.4 Etkinlik verisi (`events`) — BR-2.2, BR-2.3
+### 2.4 Etkinlik verisi (`events`) — BR-2.2, BR-2.3, BR-2.7
 
-> **Durum (TG-121):** `events` tablosu `app/core/schema.sql` içinde tanımlıdır (TG-117) ve
-> taslak etkinlikler `create_draft_event` servisiyle kaydedilir (TG-118; bkz. 2.8).
-> `status` değerleri şemada `draft` ve `published` ile sınırlıdır; `cancelled` henüz yoktur.
-> Aşağıdaki tablodaki "Öneri"/"Açık karar" ifadeleri ilgili ekiplerle kesinleşene kadar
-> geçerlidir (bkz. 2.6).
+> **Durum:** `events` tablosu `app/core/schema.sql` içinde tanımlıdır (TG-117, PR #147).
+> `status` kısıtı `draft`, `published` ve `cancelled` değerlerini destekler; mevcut veritabanları
+> `app.events.migrations.migrate_events_cancelled_status` ile güvenli biçimde yükseltilir.
 
 | Alan | Tür | Kısıt | Durum | Açıklama |
 |---|---|---|---|---|
-| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Öneri | Etkinlik kimliği |
-| `title` | TEXT | NOT NULL | Öneri | Başlık |
-| `category` | TEXT | NOT NULL | Öneri | Kategori |
-| `venue_id` | INTEGER | NOT NULL, FOREIGN KEY → `venues(id)` | Öneri | Salon (BR-2.2) |
-| `start_time` | TEXT | NOT NULL | Öneri | Başlangıç, ISO 8601 (`2026-12-01T10:00`) |
-| `end_time` | TEXT | NOT NULL | Öneri | Bitiş, ISO 8601 |
-| `capacity` | INTEGER | NOT NULL, `> 0` | Öneri | Etkinlik kapasitesi; salon kapasitesini aşamaz (BR-2.3) |
-| `price` | REAL | NOT NULL, `>= 0` | Öneri | Bilet fiyatı; `0` = ücretsiz (BR-4.6) |
-| `status` | TEXT | NOT NULL, DEFAULT `'draft'` | **Açık karar** | Etkinlik durumu. Öneri: `draft` (taslak, Sprint 3), `published` (yayında), `cancelled` (iptal, BR-2.7/BR-4.5) |
-| `organizer_id` | INTEGER | NOT NULL, FOREIGN KEY → `users(id)` | **Açık karar** | Etkinliği oluşturan kullanıcı; değer `session["user_id"]` (bkz. 1) |
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | Kesinleşti | Etkinlik kimliği |
+| `title` | TEXT | NOT NULL | Kesinleşti | Başlık |
+| `category` | TEXT | NOT NULL | Kesinleşti | Kategori |
+| `venue_id` | INTEGER | NOT NULL, FOREIGN KEY → `venues(id)` | Kesinleşti | Salon (BR-2.2) |
+| `start_time` | TEXT | NOT NULL | Kesinleşti | Başlangıç, ISO 8601 (`2026-12-01T10:00`, `UTC+03:00` yerel saat) |
+| `end_time` | TEXT | NOT NULL | Kesinleşti | Bitiş, ISO 8601 |
+| `capacity` | INTEGER | NOT NULL, `> 0` | Kesinleşti | Etkinlik kapasitesi; salon kapasitesini aşamaz (BR-2.3) |
+| `price` | REAL | NOT NULL, `>= 0` | Kesinleşti | Bilet fiyatı; `0` = ücretsiz (BR-4.6) |
+| `status` | TEXT | NOT NULL, DEFAULT `'draft'` | Kesinleşti | `draft` (taslak), `published` (yayında), `cancelled` (iptal, BR-2.7/BR-4.5) |
+| `organizer_id` | INTEGER | NOT NULL, FOREIGN KEY → `users(id)` | Kesinleşti | Etkinliği oluşturan organizatör; değer `session["user_id"]` (`g.user_id`) |
 
 Doğrulama kuralları: zorunlu alanlar, `capacity >= 1`, `capacity <= venues.capacity`
-(BR-2.3), `price >= 0`.
+(BR-2.3), `price >= 0`, `end_time > start_time`.
 
-**`status` ile ilgili öneriler (açık karar):**
-- Yeni kayıt varsayılan olarak `draft` olur; yalnızca `published` etkinlikler katılımcılara
-  listelenir ve Tickets'te satışa açılır. Tickets/Payments `draft` ve `cancelled`
+- Yeni kayıt varsayılan olarak `draft` olur; yalnızca `published` etkinlikler anonim/katılımcı
+  listelerinde görünür ve Tickets'te satışa açılır. Tickets/Payments `draft` ve `cancelled`
   etkinlikler için bilet satmamalıdır.
-- Taslakta hangi alanların zorunlu olacağı (tam doğrulama mı, gevşetilmiş mi) Sprint 3'te
-  netleştirilecektir; bu sürümde tablo önerisi tam alan setini varsayar.
-
-**`organizer_id` ile ilgili öneriler (açık karar):**
-- Etkinliği yalnızca `organizer` veya `admin` rolü oluşturur; `organizer_id` istek gövdesinden
-  değil, oturumdan (`g.user_id`) alınır.
-- Tickets/Payments tarafında BR-4.7 (organizatör kendi etkinliklerinin raporunu görür) için
-  gereklidir.
+- Etkinliği yalnızca yönetici onaylı (`organizer_approved = 1`) `organizer` rolü oluşturur,
+  düzenler, yayınlar ve iptal eder; `organizer_id` istek gövdesinden değil oturumdan alınır.
+  `admin` rolü denetim amaçlı tüm etkinlikleri görür ancak organizatör yerine işlem yapmaz.
 
 ### 2.5 Events'in diğer modüllere sağladığı veriler
 
@@ -396,17 +388,15 @@ kodunun incelenmesiyle bulunan bilgiyi belirtir; ekibin yazılı onayı anlamın
 
 | # | Madde | Ekip | Durum |
 |---|---|---|---|
-| 1 | Oturum anahtarları (`user_id`, `user_email`, `user_role`), kullanıcı rolleri, `@role_required("admin")` ve 401 (oturum yok) / 403 (yetki yok) davranışı | Accounts | **Onaylandı** — Accounts ekibi Discussion #15'te yazılı olarak doğruladı. Koddan da teyit edildi (`app/accounts/security.py`) |
-| 2 | `events.organizer_id` → `users.id` ilişkisi ve değerin `session["user_id"]`'den alınması | Accounts | **Açık karar**, onay bekleniyor |
-| 3 | `events` tablosu ve alanları (2.4). `app/tickets/services.py` şimdiden `SELECT capacity FROM events WHERE id = ?` çalıştırıyor, ancak tablo yok | Tickets | Koddan teyit: `id` ve `capacity` bekleniyor. Diğer alanlar **açık karar** |
-| 4 | `event_id` türü: `tickets.event_id` şemada INTEGER, Tickets mock verisinde (`app/api/tickets.json`, TG-67) metin (`"evt-001"`). `events.id` INTEGER önerilir | Tickets | **Açık karar** — mock verinin INTEGER'a uyarlanması gerekir |
-| 5 | `events.status` değerleri ve satışa açık olma kuralı (`published` dışında satış yok) | Tickets | **Açık karar**, onay bekleniyor |
-| 6 | `events.price` (REAL) ve `events.start_time` (ISO 8601 metin) alanlarının Payments hesaplarına uygunluğu (BR-4.1, BR-4.4) | Payments | Koddan teyit **yapılamadı** (Payments kodu `events` tablosunu henüz kullanmıyor). **Açık karar** |
-| 7 | `events.organizer_id` ile organizatör raporu (BR-4.7) | Payments | **Açık karar**, onay bekleniyor |
-| 8 | `events` tablosunun eklenmesi: Events ekibi ayrı görevle ekler; Tickets o zamana kadar tabloyu kendi testlerinde oluşturmaz | Events / Tickets | **Açık karar** |
-| 9 | Salon adı UNIQUE kısıtı (2.1) | Scrum Master | **Açık karar**, Scrum Master netleştirecek |
-| 10 | Salon listeleme servisi ve sayfası (2.3) | Events | **Koddan teyit:** `get_all_venues()` ve `GET /events/venues` uygulanmış; eski planlanan servis adları sözleşmeden çıkarıldı |
-| 11 | Kapasite/zaman çakışması (BR-2.3, BR-2.4) hata biçimi. Öneri: 400 `{"error", "errors"}` (2.2 ile aynı) | Events | **Açık karar** |
+| 1 | Oturum anahtarları (`user_id`, `user_email`, `user_role`), kullanıcı rolleri, `@role_required("admin")` ve 401/403 davranışı | Accounts | **Onaylandı** — Accounts ekibi Discussion #15'te doğruladı (`app/accounts/security.py`). |
+| 2 | `events.organizer_id` → `users.id` ilişkisi ve `is_approved_organizer` sözleşmesi (`BR-1.5`) | Accounts | **Onaylandı** — `TG-178` / PR #146 ile uygulandı. |
+| 3 | `events` tablosu (`draft`, `published`, `cancelled`) ve `tickets.event_id` → `events.id` INTEGER ilişkisi | Events / Tickets | **Kesinleşti** — `app/core/schema.sql` ve `TG-307` ile doğrulandı. |
+| 4 | Salon adı `UNIQUE` kısıtı ve salon listeleme/oluşturma (`BR-2.1`) | Events / SM | **Onaylandı** — `TG-305` (PR #159). |
+| 5 | Salon devre dışı bırakma (`venues.is_active` şema önerisi) | Scrum Masters | **Açık karar** — `app/core/schema.sql` değişikliği için SM onayı bekleniyor (bkz. ADR 0004). |
+| 6 | İlişkisiz salon ve taslak etkinliklerin fiziksel silinmesi politikası | PO / SM | **Açık karar** — PO/SM yazılı onayı olmadan fiziksel silme uygulanmaz (bkz. ADR 0004). |
+| 7 | Yayınlanmış etkinlikte kritik alanların (`venue_id`, saat, fiyat, kapasite) düzenlenmesi | PO | **Açık karar** — Bilet/ödeme etkisi nedeniyle PO kararı olmadan kapalıdır (bkz. ADR 0004). |
+| 8 | Kalan kontenjanın `tickets` (süresi dolmuş `reserved` dahil) ve `reservations` arasında tek yetkili kaynaktan hesaplanması | Tickets / Payments | **Açık karar** — Events şu an yalnızca `app.tickets.services.get_remaining_capacity` üzerinden salt okunur değer gösterir; birleşik sözleşme bekleniyor. |
+| 9 | Etkinlik iptali sonrası bilet durumu güncelleme, otomatik iade (`BR-4.5`) ve bildirim | Tickets / Payments | **Açık karar** — Events yalnızca `events.status='cancelled'` yapar ve `get_event_booking_summary` sunar (bkz. ADR 0003). |
 
 ### 2.7 Ortak hata yanıtı biçimi (Events uçları)
 
@@ -469,11 +459,35 @@ yapılır.
 Bu uç noktada `@login_required` bulunmaz. `app.events.services.get_event_detail(db, event_id, user_id, user_role)` servisindeki görünürlük kuralları uygulanır:
 
 - `published` etkinlikler anonim kullanıcılar dahil herkese açıktır.
-- `draft` etkinlikleri yalnızca sahibi olan organizatör veya `admin` görebilir.
-- Yetkisiz erişimde taslağın varlığı açıklanmaz; HTTP 404 döndürülür.
+- `draft` ve `cancelled` etkinlikleri yalnızca sahibi olan organizatör veya `admin` görebilir.
+- Yetkisiz erişimde etkinliğin varlığı açıklanmaz; HTTP 404 döndürülür.
 - Etkinlik bulunamadığında HTTP 404 döndürülür.
 
 Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edilirse etkinlik detay veya 404 şablonu, JSON tercih edilirse etkinlik nesnesi veya `{"error": "Etkinlik bulunamadı."}` yanıtı döndürülür. `Accept` başlığı belirtilmediğinde mevcut uygulama JSON yanıtını tercih eder.
+
+### 2.9 Etkinlik yayınlama — `POST /events/<id>/publish` (BR-1.5, BR-2.3, BR-2.4, BR-2.5)
+
+- **Servis:** `app.events.services.publish_event(db, event_id, organizer_id)` → `(ok, event | None, errors)`.
+- **Yetki:** Yalnızca yönetici onaylı etkinlik sahibi organizatör (aksi durumda `EventPermissionError` → JSON `403` / HTML `302` + flash).
+- **İş kuralları:** Yalnızca `draft` etkinlik yayınlanabilir (`409`); kapasite `1..venues.capacity` aralığında olmalıdır (`400`); başlangıç zamanına en az **60 dakika** kalmalıdır (`BR-2.5`, `UTC+03:00`, `400`); aynı salonda çakışan yayınlanmış etkinlik olmamalıdır (`BR-2.4`, `409`).
+
+### 2.10 Etkinlik iptali ve aktif kayıt özeti — `POST /events/<id>/cancel` (BR-2.7)
+
+- **Servisler:** `app.events.cancellation.cancel_event(db, event_id, organizer_id)` ve salt okunur `app.events.services.get_event_booking_summary(db, event_id)`.
+- **Yetki ve kurallar:** Yalnızca yönetici onaylı etkinlik sahibi organizatör, yalnızca `published` etkinliği `cancelled` yapabilir (`draft` veya tekrar iptalde `409`; eski şemada `503`).
+- **Sınır:** Events `tickets`, `reservations` ve `payments` tablolarını **silmez ve değiştirmez**; bilet durum güncelleme ve tam iade (`BR-4.5`) Tickets/Payments sorumluluğundadır.
+
+### 2.11 Etkinlik arama ve filtreleme — `GET /events/?q=&category=&date=` (BR-2.6)
+
+- **Servis:** `app.events.services.search_events(db, *, q="", category="", date="", user_id=None, user_role=None)`.
+- Türkçe büyük/küçük harf (`I/ı`, `İ/i`) uyumlu başlık ve kategori araması, `YYYY-MM-DD` tarih filtresi ve rol bazlı görünürlük uygular.
+
+### 2.12 Planlanan / PR Aşamasındaki Yönetim ve Tickets Entegrasyon Uçları (ADR 0004)
+
+> Aşağıdaki uçlar ayrı feature PR'ları olarak geliştirilmiş olup kod incelemesi ve merge sonrasında aktifleşir:
+> - **Salon düzenleme (`feat/events-venue-editing`):** `GET/POST /events/venues/<id>/edit` ve `update_venue(db, venue_id, name, address, capacity)` — yalnızca güncel DB `admin`; `venues.name UNIQUE` ve `capacity >= MAX(linked events.capacity)` zorlanır.
+> - **Taslak etkinlik düzenleme (`feat/events-draft-editing`):** `GET/POST /events/<id>/edit` ve `update_draft_event(...)` — yalnızca onaylı sahip organizatör ve yalnızca `draft` durumu (`published`/`cancelled` için `409`); çakışma kontrolünde kendi kaydı (`id != event_id`) hariç tutulur.
+> - **Events → Tickets `Bilet Al` yönlendirmesi (`feat/events-ticket-purchase-integration`):** Yayınlanmış etkinlik detayında `url_for("tickets.index", event_id=event.id)` → `/tickets/?event_id=<id>` kullanılır; `BR-3.3` (1 saat kala satış kapanışı) ve `BR-3.2` (`app.tickets.services.get_remaining_capacity` salt okunur) ile satış uygunluğu denetlenir.
 
 ---
 
