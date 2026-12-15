@@ -1,4 +1,4 @@
-﻿import re
+import re
 
 from playwright.sync_api import Page, expect
 
@@ -41,7 +41,7 @@ def test_e2e_payment_page_and_pay_endpoint_outcomes(page: Page, base_url: str):
         expect(page.locator("#ticket-limit-info")).to_contain_text("4")
 
     page.goto(f"{base_url}/tickets/")
-    expect(page.locator("#ticket-limit-info")).to_contain_text("eventId")
+    expect(page.locator("#ticket-limit-info")).to_contain_text("En fazla 4 bilet seçebilirsiniz")
 
     payment_triggers = page.locator(
         "a[href*='payment'], button[id*='payment'], button:has-text('Ödeme')"
