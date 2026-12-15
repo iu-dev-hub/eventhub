@@ -1,4 +1,4 @@
-"""EventHub mobile client entrypoint and navigation router (TG-160, TG-182, TG-184, TG-239)."""
+"""EventHub mobile client entrypoint and navigation router (TG-160..TG-254)."""
 
 from typing import Callable, Optional
 
@@ -20,6 +20,7 @@ from mobile_client.core.routes import (
     ROUTE_PAYMENT_SUCCESS,
     ROUTE_PROFILE,
     ROUTE_REGISTER,
+    ROUTE_TICKET_DETAIL,
     ROUTE_TICKETS,
     is_admin_route,
     is_auth_route,
@@ -28,8 +29,10 @@ from mobile_client.core.routes import (
 )
 from mobile_client.core.theme import DEFAULT_THEME
 from mobile_client.models.event import Event
+from mobile_client.models.ticket import Ticket
 from mobile_client.services.auth_service import AuthResult, AuthService
 from mobile_client.services.checkout_service import CheckoutResult, CheckoutService
+from mobile_client.services.my_tickets_service import CancelTicketResult, MyTicketsService
 from mobile_client.services.participation_service import (
     ParticipationService,
     ReservationResult,
@@ -45,6 +48,7 @@ from mobile_client.views import (
     build_payment_success_view,
     build_profile_view,
     build_register_view,
+    build_ticket_detail_view,
     build_tickets_view,
 )
 from mobile_client.views.auth_view import show_toast
@@ -61,18 +65,25 @@ def build_view_for_route(
     page: Optional[ft.Page] = None,
     initial_login_email: str = "",
     selected_event_id: int = 1,
+    selected_ticket_id: int = 1,
     participation_service: Optional[ParticipationService] = None,
     checkout_service: Optional[CheckoutService] = None,
+    my_tickets_service: Optional[MyTicketsService] = None,
     last_reservation: Optional[ReservationResult] = None,
     last_checkout_result: Optional[CheckoutResult] = None,
     on_event_click: Optional[Callable[[Event], None]] = None,
+    on_ticket_click: Optional[Callable[[Ticket], None]] = None,
     on_purchase_success: Optional[Callable[[ReservationResult], None]] = None,
     on_checkout_success: Optional[Callable[[CheckoutResult], None]] = None,
+    on_ticket_cancelled: Optional[Callable[[CancelTicketResult], None]] = None,
     on_back: Optional[Callable[[], None]] = None,
     venue_service: Optional[VenueService] = None,
 ) -> ft.View:
     """Verilen rotaya karşılık gelen sayfa görünümünü oluşturur."""
     normalized = normalize_route(route)
+    current_user = auth_service.current_user if auth_service else None
+    current_user_id = current_user.id if current_user else None
+
     if normalized == ROUTE_LOGIN:
         return build_login_view(
             auth_service=auth_service,
@@ -89,7 +100,22 @@ def build_view_for_route(
             page=page,
         )
     if normalized == ROUTE_TICKETS:
-        return build_tickets_view(on_nav_change=on_nav_change)
+        return build_tickets_view(
+            on_nav_change=on_nav_change,
+            my_tickets_service=my_tickets_service,
+            on_ticket_click=on_ticket_click,
+            user_id=current_user_id,
+        )
+    if normalized == ROUTE_TICKET_DETAIL:
+        return build_ticket_detail_view(
+            ticket_id=selected_ticket_id,
+            my_tickets_service=my_tickets_service,
+            on_nav_change=on_nav_change,
+            on_back=lambda: on_navigate(ROUTE_TICKETS) if on_navigate else None,
+            on_cancelled=on_ticket_cancelled,
+            user_id=current_user_id,
+            page=page,
+        )
     if normalized == ROUTE_PROFILE:
         current_user = auth_service.current_user if auth_service else None
         pending_count = 0
@@ -122,18 +148,16 @@ def build_view_for_route(
             page=page,
         )
     if normalized == ROUTE_EVENT_DETAIL:
-        current_user = auth_service.current_user if auth_service else None
         return build_event_detail_view(
             event_id=selected_event_id,
             participation_service=participation_service,
             on_nav_change=on_nav_change,
             on_back=on_back,
             on_purchase_success=on_purchase_success,
-            user_id=current_user.id if current_user else None,
+            user_id=current_user_id,
             is_student=bool(current_user.is_student) if current_user else False,
         )
     if normalized == ROUTE_PAYMENT:
-        current_user = auth_service.current_user if auth_service else None
         return build_checkout_payment_view(
             event_id=selected_event_id,
             reservation=last_reservation,
@@ -141,7 +165,7 @@ def build_view_for_route(
             on_nav_change=on_nav_change,
             on_back=on_back,
             on_checkout_success=on_checkout_success,
-            user_id=current_user.id if current_user else None,
+            user_id=current_user_id,
             is_student=bool(current_user.is_student) if current_user else False,
         )
     if normalized == ROUTE_PAYMENT_SUCCESS:
@@ -163,11 +187,13 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
     service = auth_service or AuthService()
     participation_service = ParticipationService()
     checkout_service = CheckoutService(participation_service=participation_service)
+    my_tickets_service = MyTicketsService()
     venue_service = VenueService()
     state = {
         "prefill_email": "",
         "prefs": None,
         "selected_event_id": 1,
+        "selected_ticket_id": 1,
         "last_reservation": None,
         "last_checkout_result": None,
     }
@@ -253,13 +279,17 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
                 page=page,
                 initial_login_email=state["prefill_email"],
                 selected_event_id=state["selected_event_id"],
+                selected_ticket_id=state["selected_ticket_id"],
                 participation_service=participation_service,
                 checkout_service=checkout_service,
+                my_tickets_service=my_tickets_service,
                 last_reservation=state["last_reservation"],
                 last_checkout_result=state["last_checkout_result"],
                 on_event_click=handle_event_click,
+                on_ticket_click=handle_ticket_click,
                 on_purchase_success=handle_purchase_success,
                 on_checkout_success=handle_checkout_success,
+                on_ticket_cancelled=handle_ticket_cancelled,
                 on_back=lambda: render_route(ROUTE_EVENTS),
                 venue_service=venue_service,
             )
@@ -269,6 +299,13 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
     def handle_event_click(event: Event) -> None:
         state["selected_event_id"] = event.id
         render_route(ROUTE_EVENT_DETAIL)
+
+    def handle_ticket_click(ticket: Ticket) -> None:
+        state["selected_ticket_id"] = ticket.id
+        render_route(ROUTE_TICKET_DETAIL)
+
+    def handle_ticket_cancelled(_: CancelTicketResult) -> None:
+        render_route(ROUTE_TICKETS)
 
     def handle_purchase_success(reservation: ReservationResult) -> None:
         state["last_reservation"] = reservation
