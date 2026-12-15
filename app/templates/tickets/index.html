@@ -57,7 +57,11 @@
                     <span>bilet</span>
                 </p>
                 <p class="ticket-limit-info" id="ticket-limit-info">
-                    En fazla 4 bilet seçebilirsiniz. Seçili bilet: <strong id="selected-ticket-count">0</strong> / 4
+                    {% if warning %}
+                        {{ warning }}
+                    {% else %}
+                        En fazla 4 bilet seçebilirsiniz. Seçili bilet: <strong id="selected-ticket-count">0</strong> / 4
+                    {% endif %}
                 </p>
 
                 <div style="margin-top: 10px;">
