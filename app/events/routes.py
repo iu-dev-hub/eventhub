@@ -11,6 +11,7 @@ from flask import (
     session,
     url_for,
 )
+from werkzeug.routing import BuildError
 
 from app.accounts.security import role_required
 from app.core.db import get_db
@@ -271,6 +272,18 @@ def event_detail(event_id):
             and event["organizer_id"] == user_id
             and services.is_approved_organizer(user_id, get_db())
         )
+        purchase_state = services.get_event_ticket_purchase_state(get_db(), event)
+        purchase_url = None
+        if event["status"] == "published":
+            try:
+                purchase_url = url_for("tickets.index", event_id=event["id"])
+            except BuildError:
+                purchase_url = None
+            if purchase_url is None and purchase_state["can_buy"]:
+                purchase_state["can_buy"] = False
+                purchase_state["notice"] = "Bilet satın alma sayfası şu anda kullanılamıyor."
+        purchase_state["url"] = purchase_url
+
         return (
             render_template(
                 "events/detail.html",
@@ -280,6 +293,7 @@ def event_detail(event_id):
                 can_cancel_event=can_cancel_event,
                 can_publish_event=can_publish_event,
                 can_edit_event=can_publish_event,
+                purchase_state=purchase_state,
             ),
             200,
         )

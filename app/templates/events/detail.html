@@ -80,6 +80,12 @@
                         Belirtilmedi
                     {% endif %}
                 </p>
+                {% if purchase_state is defined and purchase_state.remaining_capacity is not none %}
+                <p style="margin: 0; color: #475569;">
+                    <strong style="display: block; color: #172554; margin-bottom: 4px;">Kalan Kontenjan</strong>
+                    <span class="remaining-quota">{{ purchase_state.remaining_capacity }} Kişi</span>
+                </p>
+                {% endif %}
             </div>
 
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px; border-radius: 12px; background: linear-gradient(135deg, #F8FAFC, #EEF2FF); border: 1px solid #E2E8F0;">
@@ -103,9 +109,18 @@
 
                 <div class="event-actions" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                     {% if event.status == 'published' %}
-                    <a href="/tickets/select/{{ event.id }}" class="btn btn-buy-ticket" style="display: inline-block; background-color: #2563EB; color: #FFFFFF; text-decoration: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; font-size: 15px;">
-                        Bilet Al
-                    </a>
+                        {% set has_state = purchase_state is defined %}
+                        {% set can_buy_ticket = purchase_state.can_buy if has_state else true %}
+                        {% set buy_ticket_url = purchase_state.url if has_state else url_for('tickets.index', event_id=event.id) %}
+                        {% if can_buy_ticket and buy_ticket_url %}
+                        <a href="{{ buy_ticket_url }}" class="btn btn-buy-ticket" style="display: inline-block; background-color: #2563EB; color: #FFFFFF; text-decoration: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; font-size: 15px;">
+                            Bilet Al
+                        </a>
+                        {% elif has_state and purchase_state.notice %}
+                        <span class="purchase-status-notice" style="display: inline-block; background-color: #FEF3C7; color: #92400E; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;">
+                            {{ purchase_state.notice }}
+                        </span>
+                        {% endif %}
                     {% endif %}
                     {% if can_edit_event | default(false) %}
                     <a href="{{ url_for('events.edit_event', event_id=event.id) }}" class="btn btn-edit-event" style="display: inline-block; background-color: #EEF2FF; color: #1E3A8A; border: 1px solid #C7D2FE; text-decoration: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; font-size: 15px;">

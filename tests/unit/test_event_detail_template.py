@@ -313,7 +313,7 @@ def test_index_shows_detail_links_for_admin_without_publish_button(index_seeded,
     ],
 )
 def test_detail_template_shows_buy_ticket_link_for_published_event(app, role, user_id):
-    """Yayınlanmış etkinlikte tüm roller için '/tickets/select/<id>' Bilet Al linki görünür."""
+    """Yayınlanmış etkinlikte tüm roller için '/tickets/?event_id=<id>' Bilet Al linki görünür."""
     event = _make_event(id=42, status="published", price=150)
     with app.test_request_context("/events/42"):
         html = render_template(
@@ -324,7 +324,7 @@ def test_detail_template_shows_buy_ticket_link_for_published_event(app, role, us
         )
 
     assert "Bilet Al" in html
-    assert 'href="/tickets/select/42"' in html
+    assert 'href="/tickets/?event_id=42"' in html
 
 
 @pytest.mark.parametrize("hidden_status", ["draft", "cancelled", "paused"])
@@ -341,4 +341,4 @@ def test_detail_template_hides_buy_ticket_link_when_not_published(app, hidden_st
         )
 
     assert "Bilet Al" not in html
-    assert "/tickets/select/" not in html
+    assert "/tickets/?event_id=" not in html
