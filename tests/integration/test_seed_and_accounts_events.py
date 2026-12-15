@@ -1,6 +1,6 @@
 """Entegrasyon testleri: Adım 1 (init-db / seed-db) ve Adım 2 (Accounts + Events BR-1.5, arama)."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -47,7 +47,7 @@ def test_seed_db_populates_required_entities_and_is_idempotent(app):
         assert len(events) == 2
         assert all(ev["status"] == "published" for ev in events)
 
-        now = datetime.now()
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         starts = [datetime.fromisoformat(ev["start_time"]) for ev in events]
         assert any(s - now >= timedelta(days=14) for s in starts)
         assert any(timedelta(0) < s - now < timedelta(hours=1) for s in starts)

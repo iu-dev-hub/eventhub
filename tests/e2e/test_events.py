@@ -30,8 +30,8 @@ def fill_form(page: Page, capacity: str, price: str = "100"):
     venue_select.select_option(value="1")
     expect(venue_select).to_have_value("1")
 
-    page.get_by_label("Başlangıç Tarihi ve Saati").fill("2026-12-01T10:00")
-    page.get_by_label("Bitiş Tarihi ve Saati").fill("2026-12-01T12:00")
+    page.get_by_label("Başlangıç Tarihi ve Saati").fill("2027-12-01T10:00")
+    page.get_by_label("Bitiş Tarihi ve Saati").fill("2027-12-01T12:00")
     page.get_by_label("Etkinlik Kapasitesi").fill(capacity)
     page.get_by_label("Bilet Fiyatı (TL)").fill(price)
 

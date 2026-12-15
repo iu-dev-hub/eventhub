@@ -1,6 +1,6 @@
 """Entegrasyon testleri: Adım 3 (Events->Tickets, limit=2, 1 saat) ve Adım 4 (indirim, 15 dk)."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -82,7 +82,7 @@ def test_lock_duration_aligned_and_discounts_applied_br_3_5_br_4_1_br_4_2(app_wi
     far_id = seed_info["far_event_id"]  # +20 gün, 200 TL
     user_id = seed_info["user_id"]
     student_id = seed_info["student_id"]
-    now = datetime.now()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     with app.app_context():
         # 1. Normal kullanıcı (+20 gün => %20 erken kayıt: 200 -> 160 TL)

@@ -55,14 +55,14 @@ def test_payment_timeout_lock_released_and_payment_rejected(client):
         # Koltuk saat 14:00'te kilitlendi
         services.lock_seats(["J1"], event_id=1, now=start, user_id=7)
 
-        # Saat 14:11'de (11 dk sonra) ödeme yapılmak istendiğinde kilit süresi dolmuştur
+        # Saat 14:16'da (16 dk sonra) ödeme yapılmak istendiğinde kilit süresi dolmuştur
         result = services.process_payment(
             VALID_CARD,
             100,
             ["J1"],
             event_id=1,
             user_id=7,
-            now=start + timedelta(minutes=11),
+            now=start + timedelta(minutes=16),
         )
         assert result["success"] is False
         assert result["message"] == "Koltuk kilitli değil"

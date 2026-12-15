@@ -119,7 +119,7 @@ def init_db_command() -> None:
 
 def seed_db() -> dict[str, int]:
     """Örnek veriyi (yönetici, organizatör, öğrenci, kullanıcı, salon, 2 etkinlik) yükler."""
-    from datetime import datetime, timedelta
+    from datetime import datetime, timedelta, timezone
 
     from app.accounts.services import register_user
 
@@ -199,7 +199,7 @@ def seed_db() -> dict[str, int]:
         )
         venue_id = int(cur.lastrowid)
 
-    now = datetime.now().replace(second=0, microsecond=0)
+    now = datetime.now(timezone.utc).replace(second=0, microsecond=0, tzinfo=None)
     far_start = (now + timedelta(days=20)).strftime("%Y-%m-%dT%H:%M")
     far_end = (now + timedelta(days=20, hours=2)).strftime("%Y-%m-%dT%H:%M")
     near_start = (now + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")

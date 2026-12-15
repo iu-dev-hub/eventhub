@@ -227,10 +227,9 @@ def validate_sales_open(event_id: int) -> None:
     except ValueError as err:
         raise ValueError("Etkinlik başlangıç zamanı geçersiz.") from err
 
+    now = datetime.now(timezone.utc)
     if start_dt.tzinfo is None:
-        now = datetime.now()
-    else:
-        now = datetime.now(timezone.utc)
+        start_dt = start_dt.replace(tzinfo=timezone.utc)
 
     time_left = start_dt - now
     if time_left < timedelta(minutes=SALES_CLOSE_MINUTES):

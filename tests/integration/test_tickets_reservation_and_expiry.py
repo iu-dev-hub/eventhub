@@ -26,7 +26,7 @@ def _create_event(db, event_id: int, capacity: int, hours_from_now: int = 48):
     db.commit()
 
 
-def test_user_ticket_limit_max_four_and_capacity_remaining(app):
+def test_user_ticket_limit_max_two_and_capacity_remaining(app):
     with app.app_context():
         db = get_db()
         _create_event(db, event_id=9901, capacity=10)
@@ -39,13 +39,13 @@ def test_user_ticket_limit_max_four_and_capacity_remaining(app):
             )
         db.commit()
 
-        for _ in range(4):
+        for _ in range(2):
             services.purchase_ticket(event_id=9901, user_id=9902)
 
-        assert services.count_user_tickets_for_event(9902, 9901) == 4
-        assert services.get_remaining_capacity(9901) == 6
+        assert services.count_user_tickets_for_event(9902, 9901) == 2
+        assert services.get_remaining_capacity(9901) == 8
 
-        with pytest.raises(ValueError, match="4"):
+        with pytest.raises(ValueError, match="2"):
             services.purchase_ticket(event_id=9901, user_id=9902)
 
 

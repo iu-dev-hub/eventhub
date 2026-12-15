@@ -411,7 +411,7 @@ def process_payment(
 
         unit_price = calculate_discounted_unit_price(
             float(event["price"]),
-            event["start_time"],
+            event["start_time"] if "start_time" in event.keys() else None,
             is_student=is_student,
             now=now,
         )
