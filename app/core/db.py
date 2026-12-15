@@ -108,6 +108,152 @@ def init_db_command() -> None:
     click.echo("Database initialized.")
 
 
+def seed_db() -> dict[str, int]:
+    """Örnek veriyi (yönetici, organizatör, öğrenci, kullanıcı, salon, 2 etkinlik) yükler."""
+    from datetime import datetime, timedelta
+
+    from app.accounts.services import register_user
+
+    db = get_db()
+
+    def _ensure_user(
+        email: str,
+        password: str,
+        role: str,
+        first_name: str,
+        last_name: str,
+        *,
+        is_student: bool = False,
+        student_number: str | None = None,
+        organizer_approved: bool = False,
+    ) -> int:
+        existing = db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
+        if existing is not None:
+            user_id = int(existing["id"])
+        else:
+            created = register_user(
+                email=email,
+                password=password,
+                role=role,
+                first_name=first_name,
+                last_name=last_name,
+                is_student=is_student,
+                student_number=student_number,
+            )
+            user_id = int(created["id"])
+        if role == "organizer" and organizer_approved:
+            db.execute("UPDATE users SET organizer_approved = 1 WHERE id = ?", (user_id,))
+            db.commit()
+        return user_id
+
+    admin_id = _ensure_user(
+        "admin@eventhub.local",
+        "Admin1234",
+        "admin",
+        "Sistem",
+        "Yöneticisi",
+    )
+    organizer_id = _ensure_user(
+        "organizer@eventhub.local",
+        "Organizer1234",
+        "organizer",
+        "Onaylı",
+        "Organizatör",
+        organizer_approved=True,
+    )
+    student_id = _ensure_user(
+        "student@eventhub.local",
+        "Student1234",
+        "participant",
+        "Öğrenci",
+        "Katılımcı",
+        is_student=True,
+        student_number="20260001",
+    )
+    user_id = _ensure_user(
+        "user@eventhub.local",
+        "User1234",
+        "participant",
+        "Normal",
+        "Kullanıcı",
+    )
+
+    venue_row = db.execute(
+        "SELECT id FROM venues WHERE name = ?", ("Ana Konferans Salonu",)
+    ).fetchone()
+    if venue_row is not None:
+        venue_id = int(venue_row["id"])
+    else:
+        cur = db.execute(
+            "INSERT INTO venues (name, address, capacity) VALUES (?, ?, ?)",
+            ("Ana Konferans Salonu", "Beyazıt, İstanbul", 100),
+        )
+        venue_id = int(cur.lastrowid)
+
+    now = datetime.now().replace(second=0, microsecond=0)
+    far_start = (now + timedelta(days=20)).strftime("%Y-%m-%dT%H:%M")
+    far_end = (now + timedelta(days=20, hours=2)).strftime("%Y-%m-%dT%H:%M")
+    near_start = (now + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M")
+    near_end = (now + timedelta(hours=2, minutes=30)).strftime("%Y-%m-%dT%H:%M")
+
+    def _ensure_event(
+        title: str,
+        category: str,
+        start_time: str,
+        end_time: str,
+        capacity: int,
+        price: float,
+    ) -> int:
+        row = db.execute("SELECT id FROM events WHERE title = ?", (title,)).fetchone()
+        if row is not None:
+            return int(row["id"])
+        cur = db.execute(
+            "INSERT INTO events "
+            "(title, category, venue_id, start_time, end_time, "
+            "capacity, price, status, organizer_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, 'published', ?)",
+            (title, category, venue_id, start_time, end_time, capacity, price, organizer_id),
+        )
+        return int(cur.lastrowid)
+
+    far_event_id = _ensure_event(
+        "Erken Kayıt Teknoloji Zirvesi",
+        "Teknoloji",
+        far_start,
+        far_end,
+        100,
+        200.0,
+    )
+    near_event_id = _ensure_event(
+        "Yaklaşan Açılış Semineri",
+        "Seminer",
+        near_start,
+        near_end,
+        50,
+        100.0,
+    )
+    db.commit()
+
+    return {
+        "admin_id": admin_id,
+        "organizer_id": organizer_id,
+        "student_id": student_id,
+        "user_id": user_id,
+        "venue_id": venue_id,
+        "far_event_id": far_event_id,
+        "near_event_id": near_event_id,
+    }
+
+
+@click.command("seed-db")
+@with_appcontext
+def seed_db_command() -> None:
+    """Boş veritabanına örnek veri yükler."""
+    seed_db()
+    click.echo("Sample data seeded.")
+
+
 def init_app(app: Flask) -> None:
     app.teardown_appcontext(close_db)
     app.cli.add_command(init_db_command)
+    app.cli.add_command(seed_db_command)
