@@ -10,13 +10,16 @@ from app.tickets import bp, services
 def index():
     event_id = request.args.get("event_id", type=int)
     warning = None
+    event = None
 
     if not event_id:
         warning = "eventId parametresi gerekli"
+    else:
+        event = {"id": event_id, "title": f"Etkinlik #{event_id}"}
 
     return render_template(
         "tickets/index.html",
-        event=None,
+        event=event,
         tickets=[],
         warning=warning
     )
