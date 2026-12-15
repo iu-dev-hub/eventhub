@@ -610,3 +610,69 @@ def get_event_booking_summary(db, event_id):
         "pending_reservations": pending,
         "has_active_bookings": any((paid, reserved, confirmed, pending)),
     }
+
+
+def get_event_ticket_purchase_state(db, event, *, now=None):
+    """Yayınlanmış etkinliğin bilet satışı uygunluğunu salt okunur değerlendirir.
+
+    - BR-3.3: Başlangıca 60 dakikadan az kaldıysa satış kapalı kabul edilir.
+    - BR-3.2: Kalan kontenjan yalnızca Tickets modülünün salt okunur
+      `get_remaining_capacity` servisinden okunur; hiçbir tablo değiştirilmez.
+    """
+    if not event or event.get("status") != "published":
+        return {
+            "show_section": False,
+            "can_buy": False,
+            "sales_closed": False,
+            "is_sold_out": False,
+            "remaining_capacity": None,
+            "notice": None,
+        }
+
+    sales_closed = False
+    start = _parse_form_datetime(event.get("start_time"))
+    if start is not None:
+        istanbul_tz = timezone(timedelta(hours=3))
+        start_local = (
+            start.replace(tzinfo=istanbul_tz)
+            if start.tzinfo is None or start.utcoffset() is None
+            else start.astimezone(istanbul_tz)
+        )
+        current_time = now if now is not None else datetime.now(istanbul_tz)
+        current_local = (
+            current_time.replace(tzinfo=istanbul_tz)
+            if current_time.tzinfo is None or current_time.utcoffset() is None
+            else current_time.astimezone(istanbul_tz)
+        )
+        if start_local < current_local + timedelta(minutes=60):
+            sales_closed = True
+
+    remaining_capacity = None
+    try:
+        from app.tickets import services as tickets_services
+
+        if hasattr(tickets_services, "get_remaining_capacity"):
+            remaining_capacity = tickets_services.get_remaining_capacity(event["id"])
+    except (ImportError, ValueError, sqlite3.Error):
+        remaining_capacity = None
+
+    is_sold_out = remaining_capacity is not None and remaining_capacity <= 0
+
+    if sales_closed:
+        can_buy = False
+        notice = "Bilet satışı etkinlik başlangıcından 1 saat önce kapanmıştır."
+    elif is_sold_out:
+        can_buy = False
+        notice = "Kontenjan dolmuştur."
+    else:
+        can_buy = True
+        notice = None
+
+    return {
+        "show_section": True,
+        "can_buy": can_buy,
+        "sales_closed": sales_closed,
+        "is_sold_out": is_sold_out,
+        "remaining_capacity": remaining_capacity,
+        "notice": notice,
+    }
