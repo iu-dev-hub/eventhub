@@ -297,7 +297,7 @@ def test_published_event_detail_shows_buy_ticket_link(
 
     html = response.get_data(as_text=True)
     assert "Bilet Al" in html
-    assert f'href="/tickets/select/{event_id}"' in html
+    assert f'href="/tickets/?event_id={event_id}"' in html
 
 
 @pytest.mark.parametrize(("user_id", "role"), [(ORGANIZER, "organizer"), (ADMIN, "admin")])
@@ -324,11 +324,11 @@ def test_draft_and_cancelled_event_detail_hide_buy_ticket_link(
     draft_html = draft_resp.get_data(as_text=True)
     assert "Taslak" in draft_html
     assert "Bilet Al" not in draft_html
-    assert "/tickets/select/" not in draft_html
+    assert "/tickets/?event_id=" not in draft_html
 
     cancelled_resp = client.get("/events/204", headers={"Accept": BROWSER_ACCEPT})
     assert cancelled_resp.status_code == 200
     cancelled_html = cancelled_resp.get_data(as_text=True)
     assert "İptal Edildi" in cancelled_html
     assert "Bilet Al" not in cancelled_html
-    assert "/tickets/select/" not in cancelled_html
+    assert "/tickets/?event_id=" not in cancelled_html
