@@ -499,6 +499,20 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 - Daha önce `used` veya geçersiz biletler reddedilir.
 - Aynı QR kodun tekrar kullanımı engellenir.
 
+### 3.3 Ödeme Ekranına Aktarılan Veri Sözleşmesi (TG-318)
+
+Bilet seçimi tamamlandıktan sonra Ödemeler modülüne aşağıdaki veri gönderilir.
+
+| Alan | Tip | Zorunlu | Açıklama |
+|------|-----|---------|----------|
+| reservation_id | INTEGER | Evet | Rezervasyon ID |
+| event_id | INTEGER | Evet | Etkinlik ID |
+| user_id | INTEGER | Evet | Kullanıcı ID |
+| total_amount | REAL | Evet | Toplam tutar |
+| reserved_at | TEXT (ISO) | Evet | Rezervasyon zamanı |
+| expires_at | TEXT (ISO) | Evet | 15 dk bitiş zamanı |
+| tickets | ARRAY | Evet | Bilet detayları |
+
 ## 4. Payments
 
 Sahibi `team-payments`. Bu bölüm mevcut `app/payments/routes.py`, `app/payments/services.py`,
