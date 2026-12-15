@@ -170,3 +170,58 @@ def test_edit_nonexistent_venue_returns_404(venue_edit_app, client):
     assert client.get("/events/venues/999/edit", headers=HTML_HEADERS).status_code == 404
     res = client.post("/events/venues/999/edit", json={"name": "A"}, headers=JSON_HEADERS)
     assert res.status_code == 404
+
+
+def test_venues_list_shows_delete_button_only_for_real_admin(venue_edit_app, client):
+    anon_html = client.get("/events/venues", headers=HTML_HEADERS).get_data(as_text=True)
+    assert "/events/venues/1/delete" not in anon_html
+
+    _login(client, 2, "organizer")
+    org_html = client.get("/events/venues", headers=HTML_HEADERS).get_data(as_text=True)
+    assert "/events/venues/1/delete" not in org_html
+
+    _login(client, 1, "admin")
+    admin_html = client.get("/events/venues", headers=HTML_HEADERS).get_data(as_text=True)
+    assert "/events/venues/1/delete" in admin_html
+    assert "btn-delete-venue" in admin_html
+
+
+def test_admin_can_delete_unlinked_venue_and_blocked_for_linked_venue(venue_edit_app, client):
+    _login(client, 1, "admin")
+
+    # id=1'e bağlı etkinlik var (id=10) -> silinemez
+    blocked_json = client.post("/events/venues/1/delete", headers=JSON_HEADERS)
+    assert blocked_json.status_code == 409
+    assert "bağlı etkinlikler" in blocked_json.get_json()["error"]
+
+    blocked_html = client.post("/events/venues/1/delete", headers=HTML_HEADERS)
+    assert blocked_html.status_code == 302
+    assert blocked_html.headers["Location"].endswith("/events/venues")
+    assert any(cat == "error" and "bağlı etkinlikler" in msg for cat, msg in _flashes(client))
+
+    # id=2'ye bağlı etkinlik yok -> güvenle silinir
+    ok_html = client.post("/events/venues/2/delete", headers=HTML_HEADERS)
+    assert ok_html.status_code == 302
+    assert ok_html.headers["Location"].endswith("/events/venues")
+    assert ("success", "Salon başarıyla silindi.") in _flashes(client)
+
+    with venue_edit_app.app_context():
+        db = get_db()
+        assert db.execute("SELECT id FROM venues WHERE id = 1").fetchone() is not None
+        assert db.execute("SELECT id FROM venues WHERE id = 2").fetchone() is None
+        assert db.execute("SELECT id FROM events WHERE id = 10").fetchone() is not None
+
+
+def test_non_admin_and_stale_admin_cannot_delete_venue(venue_edit_app, client):
+    assert client.post("/events/venues/2/delete", headers=JSON_HEADERS).status_code == 401
+
+    for uid, role in [(2, "organizer"), (3, "participant"), (2, "admin")]:
+        _login(client, uid, role)
+        assert client.post("/events/venues/2/delete", headers=JSON_HEADERS).status_code == 403
+
+    _login(client, 1, "admin")
+    assert client.get("/events/venues/2/delete", headers=HTML_HEADERS).status_code == 405
+    assert client.post("/events/venues/999/delete", headers=JSON_HEADERS).status_code == 404
+
+    with venue_edit_app.app_context():
+        assert get_db().execute("SELECT id FROM venues WHERE id = 2").fetchone() is not None

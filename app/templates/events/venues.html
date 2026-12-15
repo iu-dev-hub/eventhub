@@ -26,9 +26,16 @@
                     </span>
                 </div>
                 {% if can_create_venue %}
-                <a href="{{ url_for('events.edit_venue_ui', venue_id=venue.id) }}" class="btn btn-edit-venue" style="background-color: #EEF2FF; color: #1E3A8A; border: 1px solid #C7D2FE; padding: 8px 14px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
-                    Düzenle
-                </a>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <a href="{{ url_for('events.edit_venue_ui', venue_id=venue.id) }}" class="btn btn-edit-venue" style="background-color: #EEF2FF; color: #1E3A8A; border: 1px solid #C7D2FE; padding: 8px 14px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
+                        Düzenle
+                    </a>
+                    <form action="{{ url_for('events.delete_venue_ui', venue_id=venue.id) }}" method="post" style="margin: 0;" onsubmit="return confirm('Bu salonu silmek istediğinize emin misiniz? Bağlı etkinliği bulunan salonlar silinmez.');">
+                        <button type="submit" class="btn btn-delete-venue" style="background-color: #FEE2E2; color: #991B1B; border: 1px solid #FECACA; padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer;">
+                            Sil
+                        </button>
+                    </form>
+                </div>
                 {% endif %}
             </div>
         </div>

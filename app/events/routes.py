@@ -465,3 +465,39 @@ def edit_venue_ui(venue_id):
         return jsonify({"error": errors[0], "errors": errors}), status
 
     return render_template("events/edit_venue.html", venue=venue)
+
+
+@bp.route("/venues/<int:venue_id>/delete", methods=["POST"], strict_slashes=False)
+@role_required("admin")
+def delete_venue_ui(venue_id):
+    """Bağlı etkinliği olmayan salonu siler (BR-2.1). Yalnızca güncel admin."""
+    db = get_db()
+    is_html = _wants_html()
+
+    if not _is_current_admin(db, g.user_id, session.get("user_role")):
+        message = "Salon silmek için güncel yönetici yetkisine sahip olmalısınız."
+        if is_html:
+            flash(message, "error")
+            return redirect(url_for("events.venues_list_ui"))
+        return jsonify({"error": message}), 403
+
+    ok, errors = services.delete_venue(db, venue_id)
+    if ok:
+        msg = "Salon başarıyla silindi."
+        if is_html:
+            flash(msg, "success")
+            return redirect(url_for("events.venues_list_ui"))
+        return jsonify({"message": msg}), 200
+
+    message = errors[0]
+    if is_html:
+        flash(message, "error")
+        return redirect(url_for("events.venues_list_ui"))
+
+    if message == "Salon bulunamadı.":
+        status = 404
+    elif "bağlı" in message.lower():
+        status = 409
+    else:
+        status = 400
+    return jsonify({"error": message, "errors": errors}), status

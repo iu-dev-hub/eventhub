@@ -191,6 +191,41 @@ def update_venue(db, venue_id, name, address, capacity):
     return True, get_venue(db, venue_id), []
 
 
+def delete_venue(db, venue_id):
+    """Hiçbir etkinliğe bağlı olmayan salonu güvenli şekilde siler (BR-2.1).
+
+    Bağlı etkinliği bulunan salonlar fiziksel olarak silinmez; etkinlik,
+    bilet, rezervasyon ve ödeme kayıtları korunur.
+    """
+    if isinstance(venue_id, bool) or not isinstance(venue_id, int) or venue_id < 1:
+        return False, ["Geçersiz salon kimliği."]
+
+    if get_venue(db, venue_id) is None:
+        return False, ["Salon bulunamadı."]
+
+    linked_count = db.execute(
+        "SELECT COUNT(*) FROM events WHERE venue_id = ?",
+        (venue_id,),
+    ).fetchone()[0]
+    if linked_count > 0:
+        return False, ["Bu salona bağlı etkinlikler bulunduğu için salon silinemez."]
+
+    try:
+        cursor = db.execute("DELETE FROM venues WHERE id = ?", (venue_id,))
+        if cursor.rowcount != 1:
+            db.rollback()
+            return False, ["Salon bulunamadı."]
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return False, ["Bu salona bağlı kayıtlar bulunduğu için salon silinemez."]
+    except sqlite3.Error:
+        db.rollback()
+        return False, ["Salon silinirken veritabanı hatası oluştu."]
+
+    return True, []
+
+
 class EventPermissionError(PermissionError):
     """Kullanıcı taslak etkinlik oluşturmaya yetkili değil (BR-1.5)."""
 

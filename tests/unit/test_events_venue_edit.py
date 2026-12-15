@@ -129,3 +129,36 @@ def test_update_venue_invalid_or_missing_id(venue_db, bad_id):
     assert ok is False
     assert venue is None
     assert errors
+
+
+def test_delete_venue_unlinked_succeeds(venue_db):
+    ok, errors = services.delete_venue(venue_db, 2)
+
+    assert ok is True
+    assert errors == []
+    assert services.get_venue(venue_db, 2) is None
+    assert services.get_venue(venue_db, 1) is not None
+
+
+def test_delete_venue_with_linked_event_is_blocked(venue_db):
+    venue_db.execute(
+        "INSERT INTO events (id, title, category, venue_id, start_time, end_time, "
+        "capacity, price, status, organizer_id) VALUES "
+        "(11, 'Bağlı Seminer', 'Eğitim', 1, '2027-01-10T10:00', '2027-01-10T12:00', "
+        "50, 0, 'draft', 1)"
+    )
+    venue_db.commit()
+
+    ok, errors = services.delete_venue(venue_db, 1)
+
+    assert ok is False
+    assert "bağlı etkinlikler" in errors[0]
+    assert services.get_venue(venue_db, 1) is not None
+
+
+@pytest.mark.parametrize("bad_id", [0, -1, True, 999])
+def test_delete_venue_invalid_or_missing_id(venue_db, bad_id):
+    ok, errors = services.delete_venue(venue_db, bad_id)
+
+    assert ok is False
+    assert errors
