@@ -150,20 +150,24 @@ def test_update_draft_rejects_capacity_over_venue_limit(draft_edit_db):
 
 
 def test_update_draft_rejects_reversed_dates_and_negative_price(draft_edit_db):
-    ok_dt, _, err_dt = services.update_draft_event(
-        draft_edit_db,
-        10,
-        1,
-        "Ters Tarih",
-        "Eğitim",
-        "2027-04-10T12:00",
-        "2027-04-10T10:00",
-        40,
-        10,
-        venue_id=1,
-    )
-    assert ok_dt is False
-    assert "sonra olmalıdır" in err_dt[0]
+    for bad_start, bad_end in [
+        ("2027-04-10T12:00", "2027-04-10T10:00"),
+        ("2027-04-10T10:00", "2027-04-10T10:00"),
+    ]:
+        ok_dt, _, err_dt = services.update_draft_event(
+            draft_edit_db,
+            10,
+            1,
+            "Geçersiz Tarih",
+            "Eğitim",
+            bad_start,
+            bad_end,
+            40,
+            10,
+            venue_id=1,
+        )
+        assert ok_dt is False
+        assert "sonra olmalıdır" in err_dt[0]
 
     ok_pr, _, err_pr = services.update_draft_event(
         draft_edit_db,
@@ -174,11 +178,29 @@ def test_update_draft_rejects_reversed_dates_and_negative_price(draft_edit_db):
         "2027-04-10T10:00",
         "2027-04-10T12:00",
         40,
-        -5,
+        -1,
         venue_id=1,
     )
     assert ok_pr is False
     assert "negatif olamaz" in err_pr[0]
+
+    # BVA: fiyat 0 ve 1 kabul edilir
+    for valid_price in (0, 1):
+        ok_p, ev_p, err_p = services.update_draft_event(
+            draft_edit_db,
+            10,
+            1,
+            f"Fiyat {valid_price}",
+            "Eğitim",
+            "2027-04-10T10:00",
+            "2027-04-10T12:00",
+            40,
+            valid_price,
+            venue_id=1,
+        )
+        assert ok_p is True
+        assert err_p == []
+        assert ev_p["price"] == float(valid_price)
 
 
 def test_update_draft_checks_same_venue_overlap_with_published_excluding_self(draft_edit_db):

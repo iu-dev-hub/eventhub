@@ -80,12 +80,6 @@
                         Belirtilmedi
                     {% endif %}
                 </p>
-                {% if purchase_state is defined and purchase_state.remaining_capacity is not none %}
-                <p style="margin: 0; color: #475569;">
-                    <strong style="display: block; color: #172554; margin-bottom: 4px;">Kalan Kontenjan</strong>
-                    <span class="remaining-quota">{{ purchase_state.remaining_capacity }} Kişi</span>
-                </p>
-                {% endif %}
             </div>
 
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px; border-radius: 12px; background: linear-gradient(135deg, #F8FAFC, #EEF2FF); border: 1px solid #E2E8F0;">

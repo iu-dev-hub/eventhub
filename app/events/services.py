@@ -888,19 +888,20 @@ def get_event_booking_summary(db, event_id):
 
 
 def get_event_ticket_purchase_state(db, event, *, now=None):
-    """Yayınlanmış etkinliğin bilet satışı uygunluğunu salt okunur değerlendirir.
+    """Yayınlanmış etkinliğin Events tarafındaki bilet satışı uygunluğunu değerlendirir.
 
     - BR-3.3: Başlangıca 60 dakikadan az kaldıysa satış kapalı kabul edilir.
-    - BR-3.2: Kalan kontenjan yalnızca Tickets modülünün salt okunur
-      `get_remaining_capacity` servisinden okunur; hiçbir tablo değiştirilmez.
+    - Bölüm 6.3: Tickets/Payments arasında birleşik ve doğrulanmış kalan kontenjan
+      sözleşmesi henüz bulunmadığından kesin olmayan `remaining_capacity` sayısı
+      üretilmez ve satış kararında kullanılmaz; hiçbir tablo değiştirilmez.
     """
     if not event or event.get("status") != "published":
         return {
             "show_section": False,
             "can_buy": False,
             "sales_closed": False,
-            "is_sold_out": False,
             "remaining_capacity": None,
+            "quota_verified": False,
             "notice": None,
         }
 
@@ -922,23 +923,9 @@ def get_event_ticket_purchase_state(db, event, *, now=None):
         if start_local < current_local + timedelta(minutes=60):
             sales_closed = True
 
-    remaining_capacity = None
-    try:
-        from app.tickets import services as tickets_services
-
-        if hasattr(tickets_services, "get_remaining_capacity"):
-            remaining_capacity = tickets_services.get_remaining_capacity(event["id"])
-    except (ImportError, ValueError, sqlite3.Error):
-        remaining_capacity = None
-
-    is_sold_out = remaining_capacity is not None and remaining_capacity <= 0
-
     if sales_closed:
         can_buy = False
         notice = "Bilet satışı etkinlik başlangıcından 1 saat önce kapanmıştır."
-    elif is_sold_out:
-        can_buy = False
-        notice = "Kontenjan dolmuştur."
     else:
         can_buy = True
         notice = None
@@ -947,7 +934,7 @@ def get_event_ticket_purchase_state(db, event, *, now=None):
         "show_section": True,
         "can_buy": can_buy,
         "sales_closed": sales_closed,
-        "is_sold_out": is_sold_out,
-        "remaining_capacity": remaining_capacity,
+        "remaining_capacity": None,
+        "quota_verified": False,
         "notice": notice,
     }

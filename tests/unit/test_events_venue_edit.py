@@ -78,15 +78,29 @@ def test_update_venue_missing_fields_rejected(venue_db, name, address, capacity)
 
 
 def test_update_venue_name_over_100_chars_rejected(venue_db):
+    ok_100, venue_100, err_100 = services.update_venue(venue_db, 1, "X" * 100, "Adres", 100)
+    assert ok_100 is True
+    assert err_100 == []
+    assert len(venue_100["name"]) == 100
+
     ok, venue, errors = services.update_venue(venue_db, 1, "X" * 101, "Adres", 100)
 
     assert ok is False
     assert venue is None
     assert "en fazla 100 karakter" in errors[0]
-    assert services.get_venue(venue_db, 1)["name"] == "Salon A"
+    assert len(services.get_venue(venue_db, 1)["name"]) == 100
 
 
-@pytest.mark.parametrize("bad_cap", [0, -5, "abc", "12.5", True])
+@pytest.mark.parametrize("valid_cap", [1, 100, 10000])
+def test_update_venue_valid_capacity_boundaries(venue_db, valid_cap):
+    ok, venue, errors = services.update_venue(venue_db, 1, "Salon A", "Adres", valid_cap)
+
+    assert ok is True
+    assert errors == []
+    assert venue["capacity"] == valid_cap
+
+
+@pytest.mark.parametrize("bad_cap", [-1, 0, -5, "abc", "12.5", True])
 def test_update_venue_invalid_capacity_rejected(venue_db, bad_cap):
     ok, venue, errors = services.update_venue(venue_db, 1, "Salon A", "Adres", bad_cap)
 
@@ -101,25 +115,31 @@ def test_update_venue_rejects_capacity_below_linked_event_capacity(venue_db):
         "INSERT INTO events (id, title, category, venue_id, start_time, end_time, "
         "capacity, price, status, organizer_id) VALUES "
         "(10, 'Büyük Konferans', 'Eğitim', 1, '2027-01-10T10:00', '2027-01-10T12:00', "
-        "80, 50, 'published', 1)"
+        "100, 50, 'published', 1)"
     )
     venue_db.commit()
 
-    # 79 < 80 -> reddedilmeli
-    ok_low, venue_low, errors_low = services.update_venue(venue_db, 1, "Salon A", "Adres", 79)
+    # 99 < 100 -> reddedilmeli (BVA alt sınır)
+    ok_low, venue_low, errors_low = services.update_venue(venue_db, 1, "Salon A", "Adres", 99)
     assert ok_low is False
     assert venue_low is None
-    assert "80" in errors_low[0]
+    assert "100" in errors_low[0]
     assert services.get_venue(venue_db, 1)["capacity"] == 100
 
-    # 80 == 80 -> kabul edilmeli ve etkinliğin venue_id ilişkisi korunmalı
-    ok_eq, venue_eq, errors_eq = services.update_venue(venue_db, 1, "Salon A Güncel", "Adres", 80)
+    # 100 == 100 -> kabul edilmeli (BVA tam sınır)
+    ok_eq, venue_eq, errors_eq = services.update_venue(venue_db, 1, "Salon A Güncel", "Adres", 100)
     assert ok_eq is True
     assert errors_eq == []
-    assert venue_eq["capacity"] == 80
+    assert venue_eq["capacity"] == 100
+
+    # 101 > 100 -> kabul edilmeli (BVA üst sınır) ve venue_id korunmalı
+    ok_hi, venue_hi, errors_hi = services.update_venue(venue_db, 1, "Salon A Güncel", "Adres", 101)
+    assert ok_hi is True
+    assert errors_hi == []
+    assert venue_hi["capacity"] == 101
     linked = venue_db.execute("SELECT venue_id, capacity FROM events WHERE id = 10").fetchone()
     assert linked["venue_id"] == 1
-    assert linked["capacity"] == 80
+    assert linked["capacity"] == 100
 
 
 @pytest.mark.parametrize("bad_id", [0, -1, True, 999])

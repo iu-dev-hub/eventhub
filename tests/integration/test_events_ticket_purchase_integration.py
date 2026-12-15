@@ -1,4 +1,4 @@
-"""Events -> Tickets Bilet Al bağlantısı, satış kapanışı ve kontenjan testleri."""
+"""Events -> Tickets Bilet Al bağlantısı, BR-3.3 satış kapanışı ve veri güvenliği testleri."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -6,6 +6,7 @@ import pytest
 from werkzeug.routing import BuildError
 
 from app.core.db import get_db
+from app.events import services
 
 HTML_HEADERS = {"Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"}
 ISTANBUL_TZ = timezone(timedelta(hours=3))
@@ -35,7 +36,6 @@ def purchase_app(app):
             "capacity, price, status, organizer_id) VALUES "
             "(10, 'Açık Etkinlik', 'Eğitim', 1, ?, ?, 5, 100, 'published', 1), "
             "(11, 'Yakın Satış Kapalı', 'Eğitim', 1, ?, ?, 10, 50, 'published', 1), "
-            "(12, 'Kontenjan Dolu', 'Konser', 1, ?, ?, 2, 75, 'published', 1), "
             "(13, 'Taslak Etkinlik', 'Eğitim', 1, ?, ?, 10, 50, 'draft', 1), "
             "(14, 'İptal Etkinlik', 'Konser', 1, ?, ?, 10, 50, 'cancelled', 1)",
             (
@@ -47,44 +47,39 @@ def purchase_app(app):
                 _iso(420),
                 _iso(300),
                 _iso(420),
-                _iso(300),
-                _iso(420),
             ),
         )
-        # id=10 için 2 aktif bilet (kalan = 3), 1 iptal bilet (sayılmamalı)
-        # id=12 için 2 aktif bilet (kalan = 0 -> dolu)
         db.execute(
             "INSERT INTO tickets (id, event_id, user_id, status, created_at) VALUES "
             "(1, 10, 2, 'paid', '2026-12-15T10:00:00'), "
-            "(2, 10, 2, 'reserved', '2026-12-15T10:05:00'), "
-            "(3, 10, 2, 'cancelled', '2026-12-15T09:00:00'), "
-            "(4, 12, 2, 'paid', '2026-12-15T10:00:00'), "
-            "(5, 12, 2, 'paid', '2026-12-15T10:01:00')"
+            "(2, 10, 2, 'reserved', '2026-12-15T10:05:00')"
         )
         db.commit()
     return app
 
 
-def test_published_eligible_event_links_to_working_tickets_route_and_shows_quota(
+def test_published_eligible_event_links_to_tickets_and_hides_unverified_remaining_quota(
     purchase_app, client
 ):
+    """Yayınlanmış uygun etkinlik /tickets/?event_id=<id> linkini verir; kesin olmayan kalan
+    kontenjan gösterilmez ve toplam kapasite korunur (Bölüm 6.3)."""
     res = client.get("/events/10", headers=HTML_HEADERS)
     html = res.get_data(as_text=True)
 
     assert res.status_code == 200
     assert 'href="/tickets/?event_id=10"' in html
     assert "Bilet Al" in html
-    assert "Kalan Kontenjan" in html
-    assert "3 Kişi" in html
+    assert "5 Kişi" in html
+    assert "Kalan Kontenjan" not in html
 
-    # Bağlantının hedefi gerçekten 200 OK dönmeli (404 olmamalı)
+    # Bağlantı hedefi 200 OK döner (kırık 404 /tickets/select/10 değil)
     tickets_res = client.get("/tickets/?event_id=10", headers=HTML_HEADERS)
     assert tickets_res.status_code == 200
 
-    # Events görüntüleme hiçbir bilet kaydını değiştirmemeli
+    # Events görüntüleme hiçbir bilet kaydını değiştirmez
     with purchase_app.app_context():
         count = get_db().execute("SELECT COUNT(*) FROM tickets").fetchone()[0]
-    assert count == 5
+    assert count == 2
 
 
 def test_sales_closed_within_one_hour_hides_buy_button_and_shows_notice(purchase_app, client):
@@ -97,15 +92,29 @@ def test_sales_closed_within_one_hour_hides_buy_button_and_shows_notice(purchase
     assert "1 saat önce kapanmıştır" in html
 
 
-def test_sold_out_event_hides_buy_button_and_shows_quota_full(purchase_app, client):
-    res = client.get("/events/12", headers=HTML_HEADERS)
-    html = res.get_data(as_text=True)
+@pytest.mark.parametrize(
+    ("minutes_until_start", "expected_can_buy", "expected_closed"),
+    [
+        (59, False, True),
+        (60, True, False),
+        (61, True, False),
+    ],
+)
+def test_sales_window_boundary_values_with_fixed_clock(
+    purchase_app, minutes_until_start, expected_can_buy, expected_closed
+):
+    """BR-3.3 sınır değerleri sabit sistem saatiyle (59/60/61 dk) test edilir."""
+    fixed_now = datetime(2026, 12, 20, 10, 0, tzinfo=ISTANBUL_TZ)
+    start_str = (fixed_now + timedelta(minutes=minutes_until_start)).strftime("%Y-%m-%dT%H:%M")
+    event = {"id": 10, "status": "published", "start_time": start_str}
 
-    assert res.status_code == 200
-    assert "Bilet Al" not in html
-    assert "/tickets/?event_id=12" not in html
-    assert "0 Kişi" in html
-    assert "Kontenjan dolmuştur." in html
+    with purchase_app.app_context():
+        state = services.get_event_ticket_purchase_state(get_db(), event, now=fixed_now)
+
+    assert state["can_buy"] is expected_can_buy
+    assert state["sales_closed"] is expected_closed
+    assert state["remaining_capacity"] is None
+    assert state["quota_verified"] is False
 
 
 def test_draft_and_cancelled_events_never_show_buy_ticket_or_quota(purchase_app, client):
