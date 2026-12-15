@@ -8,15 +8,8 @@ from app.tickets import bp, services
 
 @bp.route("/")
 def index():
-    event_id = request.args.get("event_id", type=int) or request.args.get("eventId", type=int)
-    event = services.get_event_for_ticket_page(event_id) if event_id else None
-    can_purchase = event["can_purchase"] if event else True
-    return render_template(
-        "tickets/index.html",
-        event=event,
-        can_purchase=can_purchase,
-        tickets=[],
-    )
+    # Şablon kendi default değerlerini kullanır; gerçek etkinlik verisi /select/<id> ile yüklenir
+    return render_template("tickets/index.html", event=None, tickets=[])
 
 
 @bp.route("/select/<int:event_id>")

@@ -53,7 +53,8 @@ def test_process_payment_uses_server_price_and_creates_ticket_and_log(
     monkeypatch.setattr(services, "get_payment_gateway", lambda: mock_gateway)
 
     with payment_app.app_context():
-        ok, _, _ = services.lock_seats(["A1", "A2"], event_id=1, user_id=7)
+        fixed_now = datetime(2026, 12, 25, 10, 0, 0)
+        ok, _, _ = services.lock_seats(["A1", "A2"], event_id=1, user_id=7, now=fixed_now)
         assert ok is True
 
         # Etkinlik fiyatı 100 TL * 2 koltuk = 200.0 TL; istemci 1 TL gönderse bile 200 çekilir
@@ -64,6 +65,7 @@ def test_process_payment_uses_server_price_and_creates_ticket_and_log(
             event_id=1,
             user_id=7,
             idempotency_key="unit-success-1",
+            now=fixed_now,
         )
 
         assert res["success"] is True
