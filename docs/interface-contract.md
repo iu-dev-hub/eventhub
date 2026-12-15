@@ -525,8 +525,6 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 
 ## 3. Tickets
 
-> Sahibi: team-tickets
-
 ### 3.1 Bilet Veri Modeli
 
 | Alan | Tip | Açıklama |
