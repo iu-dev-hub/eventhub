@@ -29,14 +29,15 @@ def test_payment_page_without_seats_shows_warning(page: Page):
     expect(page.locator("#payment-content")).to_be_hidden()
 
 
-def test_payment_page_displays_selected_seats_and_total(page: Page):
+def test_payment_page_displays_selected_seats_and_total(organizer_page: Page):
     """Seçili koltuklar sipariş özetinde listelenir ve toplam tutar hesaplanır."""
-    page.goto("/payments/?seats=P1,P2")
-    expect(page.locator("#no-seats-warning")).to_be_hidden()
-    expect(page.locator("#payment-content")).to_be_visible()
-    expect(page.locator("#seat-list")).to_contain_text("Koltuk P1")
-    expect(page.locator("#seat-list")).to_contain_text("Koltuk P2")
-    expect(page.locator("#total-amount")).to_have_text("300 TL")
+    event_id = _create_published_event(organizer_page, day=12)
+    organizer_page.goto(f"/payments/?event_id={event_id}&seats=P1,P2")
+    expect(organizer_page.locator("#no-seats-warning")).to_be_hidden()
+    expect(organizer_page.locator("#payment-content")).to_be_visible()
+    expect(organizer_page.locator("#seat-list")).to_contain_text("Koltuk P1")
+    expect(organizer_page.locator("#seat-list")).to_contain_text("Koltuk P2")
+    expect(organizer_page.locator("#total-amount")).to_have_text("300 TL")
 
 
 def test_payment_form_validation_rejects_empty_fields(page: Page):
