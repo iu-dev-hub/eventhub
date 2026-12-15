@@ -85,6 +85,14 @@ def _migrate_tickets_event_fk(db: sqlite3.Connection) -> None:
         db.execute("PRAGMA foreign_keys = ON")
 
 
+def _migrate_seat_lock_owner(db: sqlite3.Connection) -> None:
+    """Koltuk kilidinin sahibini saklayan alanı eski veritabanlarına ekler."""
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(seats)")}
+    if "locked_by" not in columns:
+        db.execute("ALTER TABLE seats ADD COLUMN locked_by INTEGER REFERENCES users(id)")
+        db.commit()
+
+
 def init_db() -> None:
     """Şemayı oluşturur; mevcut tabloları ve verileri koruyarak günceller."""
     from app.accounts.services import ensure_user_columns
@@ -98,6 +106,7 @@ def init_db() -> None:
     db.commit()
 
     migrate_events_cancelled_status(db)
+    _migrate_seat_lock_owner(db)
     _migrate_tickets_event_fk(db)
 
 
