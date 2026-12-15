@@ -157,7 +157,6 @@ def unlock_seats():
                     "released": [],
                 }
             ), 403
->>>>>>> origin/feature/task-246-api-endpoints
         return jsonify(
             {
                 "success": False,
@@ -193,7 +192,6 @@ def handle_database_error(error):
             "message": "Veritabanı hatası, lütfen tekrar deneyin.",
         }
     ), 500
-<<<<<<< HEAD
 
 
 def _parse_selected_seats(args, sess) -> list[str]:
