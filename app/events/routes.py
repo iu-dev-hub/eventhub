@@ -142,6 +142,95 @@ def create():
     return render_template("events/create.html", venues=services.get_all_venues())
 
 
+@bp.route("/<int:event_id>/edit", methods=["GET", "POST"], strict_slashes=False)
+@_events_html_role_required("organizer")
+def edit_event(event_id):
+    """Onaylı etkinlik sahibinin taslak etkinliğini düzenlemesi (BR-1.5, BR-2.2–2.4)."""
+    denied = _forbidden_unless_approved_organizer("düzenlemek")
+    if denied:
+        return denied
+
+    db = get_db()
+    is_html = _wants_html()
+    event = services.get_event(db, event_id)
+
+    if event is None:
+        if is_html:
+            return render_template("events/not_found.html"), 404
+        return jsonify({"error": "Etkinlik bulunamadı."}), 404
+
+    if event["organizer_id"] != g.user_id:
+        message = (
+            "Etkinliği düzenlemek için yönetici onaylı etkinlik sahibi organizatör olmalısınız."
+        )
+        if is_html:
+            return render_template("events/forbidden.html", message=message, error_code=403), 403
+        return jsonify({"error": message}), 403
+
+    if event["status"] != "draft":
+        message = (
+            "İptal edilmiş etkinlikler düzenlenemez."
+            if event["status"] == "cancelled"
+            else "Yayınlanmış etkinlikler PO onayı olmadan düzenlenemez."
+        )
+        if is_html:
+            flash(message, "error")
+            return redirect(url_for("events.event_detail", event_id=event_id))
+        return jsonify({"error": message}), 409
+
+    if request.method == "POST":
+        data = request.get_json(silent=True) if request.is_json else request.form
+        try:
+            ok, updated, errors = services.update_draft_event(
+                db,
+                event_id,
+                g.user_id,
+                data.get("title", ""),
+                data.get("category", ""),
+                data.get("start_time", ""),
+                data.get("end_time", ""),
+                data.get("capacity", ""),
+                data.get("price", ""),
+                venue_id=data.get("venue_id", ""),
+            )
+        except services.EventPermissionError as exc:
+            if is_html:
+                return render_template(
+                    "events/forbidden.html", message=str(exc), error_code=403
+                ), 403
+            return jsonify({"error": str(exc)}), 403
+
+        if ok:
+            msg = "Etkinlik bilgileri başarıyla güncellendi."
+            if is_html:
+                flash(msg, "success")
+                return redirect(url_for("events.event_detail", event_id=event_id))
+            return jsonify({"message": msg, "event": updated}), 200
+
+        if is_html:
+            for err in errors:
+                flash(err, "error")
+            return redirect(url_for("events.edit_event", event_id=event_id))
+
+        status_code = (
+            409
+            if any(
+                "başka bir etkinlik var" in e.lower()
+                or "iptal edilmiş" in e.lower()
+                or "yayınlanmış" in e.lower()
+                for e in errors
+            )
+            else 400
+        )
+        return jsonify({"error": errors[0], "errors": errors}), status_code
+
+    return render_template(
+        "events/edit.html",
+        event=event,
+        venues=services.get_all_venues(),
+    )
+
+
 @bp.route("/<int:event_id>", methods=["GET"])
 def event_detail(event_id):
     """Etkinlik detayını rol bazlı görünürlük ve içerik pazarlığıyla HTML/JSON döner (TG-193)."""
@@ -190,6 +279,7 @@ def event_detail(event_id):
                 current_user_id=user_id,
                 can_cancel_event=can_cancel_event,
                 can_publish_event=can_publish_event,
+                can_edit_event=can_publish_event,
             ),
             200,
         )

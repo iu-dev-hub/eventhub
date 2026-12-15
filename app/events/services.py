@@ -386,6 +386,160 @@ def create_draft_event(
     return True, get_event(db, cursor.lastrowid), []
 
 
+def update_draft_event(
+    db,
+    event_id,
+    organizer_id,
+    title,
+    category,
+    start_time,
+    end_time,
+    capacity,
+    price,
+    *,
+    venue_id=None,
+):
+    """Onaylı etkinlik sahibinin kendi taslak etkinliğini günceller (BR-1.5, BR-2.2–2.4).
+
+    İptal edilmiş ve yayınlanmış etkinlikler düzenlenemez; çakışma kontrolünde
+    düzenlenen etkinliğin kendi kaydı hariç tutulur.
+    """
+    if isinstance(event_id, bool) or not isinstance(event_id, int) or event_id < 1:
+        return False, None, ["Geçersiz etkinlik kimliği."]
+
+    permission_msg = (
+        "Etkinliği düzenlemek için yönetici onaylı etkinlik sahibi organizatör olmalısınız."
+    )
+    if not is_approved_organizer(organizer_id, db):
+        raise EventPermissionError(permission_msg)
+
+    event = get_event(db, event_id)
+    if event is None:
+        return False, None, ["Etkinlik bulunamadı."]
+
+    if event["organizer_id"] != organizer_id:
+        raise EventPermissionError(permission_msg)
+
+    if event["status"] == "cancelled":
+        return False, None, ["İptal edilmiş etkinlikler düzenlenemez."]
+    if event["status"] == "published":
+        return False, None, ["Yayınlanmış etkinlikler PO onayı olmadan düzenlenemez."]
+    if event["status"] != "draft":
+        return False, None, ["Yalnızca taslak etkinlikler düzenlenebilir."]
+
+    clean_title = str(title or "").strip()
+    clean_category = str(category or "").strip()
+    clean_start = str(start_time or "").strip()
+    clean_end = str(end_time or "").strip()
+    venue_id_s = "" if venue_id is None else str(venue_id).strip()
+    cap_s = "" if capacity is None else str(capacity).strip()
+    price_s = "" if price is None else str(price).strip()
+
+    if not all([clean_title, clean_category, venue_id_s, clean_start, clean_end, cap_s, price_s]):
+        return False, None, ["Lütfen tüm zorunlu alanları doldurun."]
+
+    errors = []
+    cap_val = None
+    price_val = None
+    try:
+        if isinstance(capacity, bool):
+            raise ValueError
+        cap_val = int(cap_s)
+    except ValueError:
+        errors.append("Etkinlik kapasitesi geçerli bir tam sayı olmalıdır.")
+    try:
+        if isinstance(price, bool):
+            raise ValueError
+        price_val = float(price_s)
+        if not math.isfinite(price_val):
+            raise ValueError
+    except ValueError:
+        errors.append("Bilet fiyatı geçerli bir sayı olmalıdır.")
+    if errors:
+        return False, None, errors
+
+    start_dt = _parse_form_datetime(clean_start)
+    end_dt = _parse_form_datetime(clean_end)
+    if start_dt is None or end_dt is None:
+        errors.append("Başlangıç ve bitiş zamanı geçerli bir tarih olmalıdır.")
+    elif end_dt <= start_dt:
+        errors.append("Bitiş zamanı başlangıç zamanından sonra olmalıdır.")
+    if cap_val < 1:
+        errors.append("Etkinlik kapasitesi en az 1 olmalıdır.")
+    if price_val < 0:
+        errors.append("Bilet fiyatı negatif olamaz.")
+
+    try:
+        venue_row = None
+        if venue_id_s.isascii() and venue_id_s.isdigit():
+            venue_row = db.execute(
+                "SELECT id, capacity FROM venues WHERE id = ?",
+                (int(venue_id_s),),
+            ).fetchone()
+        if venue_row is None:
+            errors.append("Seçilen salon bulunamadı.")
+        elif cap_val > venue_row["capacity"]:
+            errors.append(
+                f"Etkinlik kapasitesi ({cap_val}), salon kapasitesini "
+                f"({venue_row['capacity']}) aşamaz."
+            )
+        if errors:
+            return False, None, errors
+
+        # BR-2.4: Aynı salonda yayınlanmış etkinliklerle çakışma (kendi kaydı hariç)
+        published_events = db.execute(
+            """
+            SELECT id, start_time, end_time
+            FROM events
+            WHERE venue_id = ? AND status = 'published' AND id != ?
+            """,
+            (venue_row["id"], event_id),
+        ).fetchall()
+        for other in published_events:
+            other_start = _parse_form_datetime(other["start_time"])
+            other_end = _parse_form_datetime(other["end_time"])
+            if other_start is None or other_end is None:
+                continue
+            try:
+                if start_dt < other_end and end_dt > other_start:
+                    return (
+                        False,
+                        None,
+                        ["Aynı salonda bu saatlerde yayınlanmış başka bir etkinlik var."],
+                    )
+            except TypeError:
+                return False, None, ["Etkinliklerin saat dilimi bilgileri uyumsuz."]
+
+        cursor = db.execute(
+            """
+            UPDATE events
+            SET title = ?, category = ?, venue_id = ?, start_time = ?,
+                end_time = ?, capacity = ?, price = ?
+            WHERE id = ? AND organizer_id = ? AND status = 'draft'
+            """,
+            (
+                clean_title,
+                clean_category,
+                venue_row["id"],
+                clean_start,
+                clean_end,
+                cap_val,
+                price_val,
+                event_id,
+                organizer_id,
+            ),
+        )
+        if cursor.rowcount != 1:
+            db.rollback()
+            return False, None, ["Yalnızca taslak etkinlikler düzenlenebilir."]
+        db.commit()
+    except sqlite3.Error:
+        db.rollback()
+        return False, None, ["Etkinlik güncellenirken bir veritabanı hatası oluştu."]
+
+    return True, get_event(db, event_id), []
+
+
 def get_event(db, event_id):
     """TG-189: Etkinliği salon bilgileriyle birlikte tek sorguda döndürür.
 

@@ -107,6 +107,11 @@
                         Bilet Al
                     </a>
                     {% endif %}
+                    {% if can_edit_event | default(false) %}
+                    <a href="{{ url_for('events.edit_event', event_id=event.id) }}" class="btn btn-edit-event" style="display: inline-block; background-color: #EEF2FF; color: #1E3A8A; border: 1px solid #C7D2FE; text-decoration: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; font-size: 15px;">
+                        Etkinliği Düzenle
+                    </a>
+                    {% endif %}
                     {% if can_publish_event | default(false) %}
                     <form action="{{ url_for('events.publish', event_id=event.id) }}" method="post" style="margin: 0;">
                         <button type="submit" class="btn btn-publish" style="background-color: #10B981; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
