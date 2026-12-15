@@ -318,16 +318,10 @@ def cancel(event_id):
     return jsonify({"message": message, "event": event}), 200
 
 
-# Salon listeleme: /events/venues ve /events/venues/ desteklenir.
-@bp.route("/venues", methods=["GET"], strict_slashes=False)
-def venues_list_ui():
-    """Salonları listele; ekleme butonunu yalnızca gerçek admine göster."""
-    venues_list = services.get_all_venues()
-    user_id = session.get("user_id")
-    db = get_db()
-
-    can_create_venue = (
-        session.get("user_role") == "admin"
+def _is_current_admin(db, user_id, user_role) -> bool:
+    """Kullanıcının hem oturumda hem veritabanında güncel admin olduğunu doğrular."""
+    return (
+        user_role == "admin"
         and isinstance(user_id, int)
         and not isinstance(user_id, bool)
         and db.execute(
@@ -336,6 +330,16 @@ def venues_list_ui():
         ).fetchone()
         is not None
     )
+
+
+# Salon listeleme: /events/venues ve /events/venues/ desteklenir.
+@bp.route("/venues", methods=["GET"], strict_slashes=False)
+def venues_list_ui():
+    """Salonları listele; ekleme/düzenleme butonunu yalnızca gerçek admine göster."""
+    venues_list = services.get_all_venues()
+    user_id = session.get("user_id")
+    db = get_db()
+    can_create_venue = _is_current_admin(db, user_id, session.get("user_role"))
 
     return render_template(
         "events/venues.html",
@@ -415,3 +419,49 @@ def create_venue_ui():
         return redirect(url_for("events.create_venue_ui"))
 
     return render_template("events/create_venue.html")
+
+
+@bp.route("/venues/<int:venue_id>/edit", methods=["GET", "POST"], strict_slashes=False)
+@_events_html_role_required("admin")
+def edit_venue_ui(venue_id):
+    """Mevcut salonu düzenleme ekranı ve güncelleme işlemi (BR-2.1, BR-2.3)."""
+    db = get_db()
+    is_html = _wants_html()
+
+    if not _is_current_admin(db, g.user_id, session.get("user_role")):
+        message = "Salon düzenlemek için güncel yönetici yetkisine sahip olmalısınız."
+        if is_html:
+            return render_template("events/forbidden.html", message=message, error_code=403), 403
+        return jsonify({"error": message}), 403
+
+    venue = services.get_venue(db, venue_id)
+    if venue is None:
+        if is_html:
+            return render_template("events/not_found.html"), 404
+        return jsonify({"error": "Salon bulunamadı."}), 404
+
+    if request.method == "POST":
+        data = request.get_json(silent=True) if request.is_json else request.form
+        ok, updated, errors = services.update_venue(
+            db,
+            venue_id,
+            data.get("name"),
+            data.get("address"),
+            data.get("capacity"),
+        )
+        if ok:
+            msg = "Salon bilgileri başarıyla güncellendi."
+            if is_html:
+                flash(msg, "success")
+                return redirect(url_for("events.venues_list_ui"))
+            return jsonify({"message": msg, "venue": updated}), 200
+
+        if is_html:
+            for err in errors:
+                flash(err, "error")
+            return redirect(url_for("events.edit_venue_ui", venue_id=venue_id))
+
+        status = 409 if errors == ["Bu isimde bir salon zaten mevcut."] else 400
+        return jsonify({"error": errors[0], "errors": errors}), status
+
+    return render_template("events/edit_venue.html", venue=venue)

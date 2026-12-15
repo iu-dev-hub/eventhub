@@ -18,11 +18,18 @@
             <h3 style="color: #172554; margin-top: 0; margin-bottom: 12px; font-size: 20px;">{{ venue.name }}</h3>
             <p style="color: #64748B; margin-bottom: 16px; line-height: 1.5;"><strong>Adres:</strong> {{ venue.address }}</p>
             
-            <div style="display: flex; align-items: center;">
-                <span style="color: #64748B; font-weight: 600; margin-right: 10px;">Kapasite:</span>
-                <span style="background-color: #EEF2FF; color: #2B3A67; padding: 6px 12px; border-radius: 6px; font-weight: bold;">
-                    {{ venue.capacity }} Kişi
-                </span>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center;">
+                    <span style="color: #64748B; font-weight: 600; margin-right: 10px;">Kapasite:</span>
+                    <span style="background-color: #EEF2FF; color: #2B3A67; padding: 6px 12px; border-radius: 6px; font-weight: bold;">
+                        {{ venue.capacity }} Kişi
+                    </span>
+                </div>
+                {% if can_create_venue %}
+                <a href="{{ url_for('events.edit_venue_ui', venue_id=venue.id) }}" class="btn btn-edit-venue" style="background-color: #EEF2FF; color: #1E3A8A; border: 1px solid #C7D2FE; padding: 8px 14px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 14px;">
+                    Düzenle
+                </a>
+                {% endif %}
             </div>
         </div>
         {% else %}

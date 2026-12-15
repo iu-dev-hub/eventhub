@@ -105,6 +105,92 @@ def get_all_venues():
     return venues
 
 
+def get_venue(db, venue_id):
+    """Tek salonu kimliğine göre sözlük olarak döndürür; yoksa None döner."""
+    if isinstance(venue_id, bool) or not isinstance(venue_id, int) or venue_id < 1:
+        return None
+    row = db.execute(
+        "SELECT id, name, address, capacity FROM venues WHERE id = ?",
+        (venue_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def update_venue(db, venue_id, name, address, capacity):
+    """Mevcut salonu günceller (BR-2.1, BR-2.3).
+
+    Yetki kontrolü route katmanında (güncel admin) yapılır.
+    Dönüş: (True, venue_dict, []) veya (False, None, [hata mesajları]).
+    Geçersiz işlemlerde veya veritabanı hatasında kayıt değiştirilmez.
+    """
+    if isinstance(venue_id, bool) or not isinstance(venue_id, int) or venue_id < 1:
+        return False, None, ["Geçersiz salon kimliği."]
+
+    existing = get_venue(db, venue_id)
+    if existing is None:
+        return False, None, ["Salon bulunamadı."]
+
+    errors = []
+    clean_name = str(name or "").strip()
+    clean_address = str(address or "").strip()
+
+    if not clean_name or not clean_address or capacity is None or str(capacity).strip() == "":
+        return False, None, ["Salon adı, adresi ve kapasitesi zorunludur."]
+
+    if len(clean_name) > MAX_VENUE_NAME_LENGTH:
+        errors.append(f"Salon adı en fazla {MAX_VENUE_NAME_LENGTH} karakter olabilir.")
+
+    cap_val = None
+    try:
+        if isinstance(capacity, bool):
+            raise ValueError
+        cap_val = int(str(capacity).strip())
+    except ValueError:
+        errors.append("Salon kapasitesi geçerli bir tam sayı olmalıdır.")
+    else:
+        if cap_val < 1:
+            errors.append("Salon kapasitesi en az 1 olmalıdır.")
+
+    if errors:
+        return False, None, errors
+
+    if db.execute(
+        "SELECT 1 FROM venues WHERE name = ? AND id != ?",
+        (clean_name, venue_id),
+    ).fetchone():
+        return False, None, ["Bu isimde bir salon zaten mevcut."]
+
+    max_event_row = db.execute(
+        "SELECT MAX(capacity) AS max_cap FROM events WHERE venue_id = ?",
+        (venue_id,),
+    ).fetchone()
+    max_event_cap = max_event_row["max_cap"] if max_event_row is not None else None
+    if max_event_cap is not None and cap_val < max_event_cap:
+        return (
+            False,
+            None,
+            [
+                f"Salon kapasitesi ({cap_val}), bu salona bağlı mevcut etkinliklerin "
+                f"kapasitesinden ({max_event_cap}) küçük olamaz."
+            ],
+        )
+
+    try:
+        db.execute(
+            "UPDATE venues SET name = ?, address = ?, capacity = ? WHERE id = ?",
+            (clean_name, clean_address, cap_val, venue_id),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return False, None, ["Bu isimde bir salon zaten mevcut."]
+    except sqlite3.Error:
+        db.rollback()
+        return False, None, ["Salon güncellenirken veritabanı hatası oluştu."]
+
+    return True, get_venue(db, venue_id), []
+
+
 class EventPermissionError(PermissionError):
     """Kullanıcı taslak etkinlik oluşturmaya yetkili değil (BR-1.5)."""
 
