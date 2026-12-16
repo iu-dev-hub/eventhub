@@ -5,6 +5,7 @@ import pytest
 from app import create_app
 from app.core.db import get_db, init_db
 from app.payments import services
+from tests.payment_test_utils import seed_payment_data
 
 VALID_CARD = "4242424242424242"
 FAIL_CARD = "1111111111110000"
@@ -16,11 +17,26 @@ def client(tmp_path, monkeypatch):
     # Reset in-memory rate limiter between tests
     services._FAILED_ATTEMPTS.clear()
     app = create_app(
-        {"TESTING": True, "ENABLE_RATE_LIMIT": True, "DATABASE": str(tmp_path / "test.db")}
+        {
+            "TESTING": True,
+            "ENABLE_RATE_LIMIT": True,
+            "DATABASE": str(tmp_path / "test.db"),
+        }
     )
     with app.app_context():
         init_db()
-    return app.test_client()
+        seed_payment_data()
+    client = app.test_client()
+    credentials = {
+        "email": "payment-client@example.com",
+        "password": "Password123",
+    }
+    client.post(
+        "/accounts/register",
+        json={**credentials, "terms_accepted": True},
+    )
+    client.post("/accounts/login", json=credentials)
+    return client
 
 
 def test_card_number_sanitization(client):

@@ -2,8 +2,9 @@
 
 import sqlite3
 
-from flask import current_app, jsonify, render_template, request, session
+from flask import current_app, g, jsonify, render_template, request, session
 
+from app.accounts.security import login_required
 from app.payments import bp, services
 
 
@@ -12,12 +13,18 @@ def _get_seats(data):
     seats = data.get("seats")
     if not isinstance(seats, list) or not seats:
         return None
-    if not all(isinstance(s, str) for s in seats):
+    if not all(isinstance(s, str) and s.strip() for s in seats):
         return None
-    return seats
+    return [s.strip() for s in seats]
+
+
+def _get_event_id(data):
+    """İstek gövdesinden etkinlik kimliğini alır, yoksa varsayılanı döner."""
+    return data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
 
 
 @bp.post("/api/seats/lock")
+@login_required
 def lock_seats():
     # silent=True: bozuk JSON gelirse hata fırlatmak yerine None döner
     data = request.get_json(silent=True) or {}
@@ -25,7 +32,8 @@ def lock_seats():
     if seats is None:
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
-    ok, taken, expires = services.lock_seats(seats)
+    event_id = _get_event_id(data)
+    ok, taken, expires = services.lock_seats(seats, event_id=event_id, user_id=g.user_id)
     if not ok:
         # Koltuk zaten kilitli veya dolu: 409 Conflict
         return jsonify(
@@ -46,13 +54,13 @@ def lock_seats():
 
 
 @bp.post("/api/payment/pay")
+@login_required
 def pay():
     data = request.get_json(silent=True) or {}
     card_number = str(data.get("cardNumber") or "")
     amount = data.get("amount")
     seats = _get_seats(data) or []
-    event_id = data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
-    user_id = data.get("userId") or data.get("user_id")
+    event_id = _get_event_id(data)
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
 
     client_id = request.remote_addr or "client"
@@ -63,7 +71,7 @@ def pay():
         amount,
         seats,
         event_id=event_id,
-        user_id=user_id,
+        user_id=g.user_id,
         idempotency_key=idempotency_key,
         client_id=client_id,
     )
@@ -98,15 +106,27 @@ def seats_status():
 
 
 @bp.post("/api/seats/unlock")
+@login_required
 def unlock_seats():
-    """Kilitli koltukları manuel olarak serbest bırakır."""
+    """Kilitli koltukları yalnızca kilitleyen kullanıcı için serbest bırakır."""
     data = request.get_json(silent=True) or {}
     seats = _get_seats(data)
     if seats is None:
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
-    ok, released = services.unlock_seats(seats)
+    event_id = _get_event_id(data)
+    ok, released, reason = services.unlock_seats_with_status(
+        seats, event_id=event_id, user_id=g.user_id
+    )
     if not ok:
+        if reason == "forbidden":
+            return jsonify(
+                {
+                    "success": False,
+                    "message": "Başka bir kullanıcı tarafından kilitlenmiş koltuğu açamazsınız",
+                    "released": [],
+                }
+            ), 403
         return jsonify(
             {
                 "success": False,
