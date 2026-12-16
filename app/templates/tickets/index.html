@@ -10,9 +10,47 @@
 {% set user_tickets = tickets if tickets is defined and tickets else [] %}
 {% set remaining_val = ev.remaining_tickets | default(10, true) | int %}
 {% set allow_purchase = can_purchase if can_purchase is defined else (remaining_val > 0) %}
+{% set active_offer = waitlist_offer if waitlist_offer is defined and waitlist_offer else none %}
 
 <section class="event-detail" data-event-id="{{ ev.id | default('', true) }}" data-remaining-quota="{{ remaining_val }}" data-can-purchase="{{ 'true' if allow_purchase else 'false' }}">
     <a class="back-link" href="{{ url_for('home') }}">Ana sayfaya dön</a>
+
+    <div
+        id="waitlist-offer-card"
+        role="alert"
+        aria-live="assertive"
+        data-offer-id="{{ active_offer.id if active_offer else '' }}"
+        data-offer-event-title="{{ active_offer.event_title if active_offer and active_offer.event_title else '' }}"
+        data-offer-expires-in="{{ active_offer.expires_in_seconds if active_offer and active_offer.expires_in_seconds else 600 }}"
+        style="display: none; margin-bottom: 16px; padding: 14px 16px; border: 2px solid #d97706; border-radius: 10px; background: #fffbeb; color: #78350f;"
+    >
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+            <div>
+                <p class="ticket-label" style="color: #b45309; margin-bottom: 4px;">BEKLEME LİSTESİ BİLET TEKLİFİ</p>
+                <h2 id="waitlist-offer-title" style="margin: 0 0 6px 0; font-size: 1.1rem; color: #451a03;">
+                    Sıra size geldi! İptal edilen bilet için özel teklifiniz var.
+                </h2>
+                <p id="waitlist-offer-desc" style="margin: 0; font-size: 0.92rem; color: #78350f;">
+                    Teklifi kabul ederek bilet alma ve ödeme adımına geçebilir veya teklifi reddedebilirsiniz.
+                    Kalan süre: <strong id="offer-countdown" style="font-family: monospace;">10:00</strong>
+                </p>
+            </div>
+
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <button class="ticket-button" id="accept-offer-btn" type="button">
+                    Teklifi Kabul Et
+                </button>
+                <button
+                    class="cancel-ticket-button"
+                    id="decline-offer-btn"
+                    type="button"
+                >
+                    Teklifi Reddet
+                </button>
+            </div>
+        </div>
+        <p id="waitlist-offer-status" role="status" aria-live="polite" style="margin: 8px 0 0 0; font-size: 0.88rem; font-weight: 600;"></p>
+    </div>
 
     <div id="event-id-alert" role="alert" style="display: none; margin-bottom: 16px; padding: 12px 14px; border: 1px solid #dc2626; border-radius: 8px; background: #fef2f2; color: #991b1b; font-weight: 600;">
         Geçerli bir etkinlik seçilmedi (eventId eksik veya hatalı). Lütfen <a href="{{ url_for('home') }}" style="color: #991b1b; text-decoration: underline;">ana sayfadan</a> geçerli bir etkinlik seçin.
@@ -212,6 +250,18 @@ const salesStatusEl = document.getElementById("sales-status-message");
     const waitlistBox = document.getElementById("waitlist-box");
     const joinWaitlistBtn = document.getElementById("join-waitlist-btn");
     const waitlistFeedback = document.getElementById("waitlist-feedback");
+<<<<<<< HEAD
+=======
+
+    const offerCard = document.getElementById("waitlist-offer-card");
+    const offerTitleEl = document.getElementById("waitlist-offer-title");
+    const offerDescEl = document.getElementById("waitlist-offer-desc");
+    const offerCountdownEl = document.getElementById("offer-countdown");
+    const offerStatusEl = document.getElementById("waitlist-offer-status");
+    const acceptOfferBtn = document.getElementById("accept-offer-btn");
+    const declineOfferBtn = document.getElementById("decline-offer-btn");
+
+>>>>>>> e97e63e (wip: br-3.4 waitlist offer ui and e2e test)
     if (!detailSection || !buyBtn || !selectedCountEl || !limitInfoEl) return;
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -250,6 +300,7 @@ const salesStatusEl = document.getElementById("sales-status-message");
     const storageKey = "eventhub_tickets_v2_count_" + eventId;
     const entriesKey = "eventhub_tickets_v2_entries_" + eventId;
     const waitlistKey = "eventhub_waitlist_joined_" + eventId;
+    const offerStateKey = "eventhub_waitlist_offer_" + eventId;
     const checkoutPayloadKey = "eventhub_checkout_payload";
 
     function parseDateSafe(rawVal) {
@@ -336,6 +387,7 @@ const salesStatusEl = document.getElementById("sales-status-message");
         sessionStorage.setItem(waitlistKey, "1");
     }
 
+<<<<<<< HEAD
     function setWaitlistMessage(message, isError = false) {
         if (!waitlistFeedback) return;
         waitlistFeedback.textContent = message;
@@ -362,6 +414,10 @@ const salesStatusEl = document.getElementById("sales-status-message");
 
         const suffix = document.createTextNode(")");
         limitInfoEl.append(prefix, countStrong, middle, allowanceStrong, suffix);
+=======
+    function clearJoinedWaitlist() {
+        sessionStorage.removeItem(waitlistKey);
+>>>>>>> e97e63e (wip: br-3.4 waitlist offer ui and e2e test)
     }
 
     let entries = readEntries();
@@ -460,8 +516,21 @@ const salesStatusEl = document.getElementById("sales-status-message");
     }
 
     function refreshClocks() {
-        if (!timersContainer) return;
         const now = Date.now();
+
+        if (activeOfferData && activeOfferData.status === "pending") {
+            const leftOfferMs = activeOfferData.expiresAt - now;
+            if (offerCountdownEl) {
+                offerCountdownEl.textContent = formatClock(leftOfferMs);
+            }
+            if (leftOfferMs <= 0) {
+                activeOfferData.status = "expired";
+                saveOfferState(activeOfferData);
+                hideOfferCard("Teklif süresi doldu; sıradaki kullanıcıya aktarıldı.");
+            }
+        }
+
+        if (!timersContainer) return;
         const cards = timersContainer.querySelectorAll(".user-ticket-card");
         let expiredAny = false;
 
@@ -515,12 +584,97 @@ const salesStatusEl = document.getElementById("sales-status-message");
             joinWaitlistBtn.disabled = true;
             joinWaitlistBtn.textContent = "Bekleme Listesindesiniz";
             if (!waitlistFeedback.textContent) {
+<<<<<<< HEAD
                 setWaitlistMessage("Bekleme listesine kaydınız alındı.");
+=======
+                waitlistFeedback.textContent = "Bekleme listesine kaydınız alındı.";
+>>>>>>> e97e63e (wip: br-3.4 waitlist offer ui and e2e test)
             }
         } else {
             joinWaitlistBtn.disabled = false;
             joinWaitlistBtn.textContent = "Bekleme Listesine Katıl";
         }
+    }
+
+    function saveOfferState(state) {
+        try {
+            sessionStorage.setItem(offerStateKey, JSON.stringify(state));
+        } catch (_) {}
+    }
+
+    function readSavedOfferState() {
+        try {
+            const raw = sessionStorage.getItem(offerStateKey);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function hideOfferCard(message) {
+        if (offerCard) {
+            offerCard.style.setProperty("display", "none", "important");
+        }
+        if (message && waitlistFeedback) {
+            waitlistFeedback.textContent = message;
+        }
+    }
+
+    function buildInitialOffer() {
+        const saved = readSavedOfferState();
+        if (saved && saved.status === "pending" && typeof saved.expiresAt === "number" && saved.expiresAt > Date.now()) {
+            return saved;
+        }
+
+        const paramOffer = urlParams.get("waitlist_offer") === "1" || urlParams.get("offer") === "1";
+        const attrOfferId = (offerCard?.dataset.offerId || "").trim();
+
+        if (!paramOffer && !attrOfferId) {
+            return null;
+        }
+
+        const secParam = parseInt(urlParams.get("offer_sec") || "", 10);
+        const attrSec = parseInt(offerCard?.dataset.offerExpiresIn || "600", 10);
+        const seconds = Number.isFinite(secParam) && secParam > 0
+            ? secParam
+            : (Number.isFinite(attrSec) && attrSec > 0 ? attrSec : 600);
+
+        const offerTitle =
+            urlParams.get("offer_event") ||
+            (offerCard?.dataset.offerEventTitle || "").trim() ||
+            eventTitle;
+
+        const createdOffer = {
+            id: attrOfferId || `offer-${eventId}-${Date.now()}`,
+            eventId,
+            eventTitle: offerTitle,
+            status: "pending",
+            expiresAt: Date.now() + seconds * 1000
+        };
+        saveOfferState(createdOffer);
+        return createdOffer;
+    }
+
+    let activeOfferData = buildInitialOffer();
+
+    function showOfferCard(offer) {
+        if (!offerCard || !offer || offer.status !== "pending") return;
+        activeOfferData = offer;
+        saveOfferState(offer);
+
+        if (offerTitleEl) {
+            offerTitleEl.textContent = `Sıra size geldi! "${offer.eventTitle || eventTitle}" için bilet teklifi`;
+        }
+        if (offerDescEl && offerCountdownEl) {
+            offerCountdownEl.textContent = formatClock(Math.max(0, offer.expiresAt - Date.now()));
+        }
+        if (offerStatusEl) {
+            offerStatusEl.textContent = "";
+        }
+        if (acceptOfferBtn) acceptOfferBtn.disabled = false;
+        if (declineOfferBtn) declineOfferBtn.disabled = false;
+
+        offerCard.style.setProperty("display", "block", "important");
     }
 
     function renderView() {
@@ -678,6 +832,119 @@ const salesStatusEl = document.getElementById("sales-status-message");
         window.location.assign(paymentUrl.toString());
     });
 
+    acceptOfferBtn?.addEventListener("click", async () => {
+        if (!activeOfferData || activeOfferData.status !== "pending") return;
+
+        if (acceptOfferBtn) acceptOfferBtn.disabled = true;
+        if (declineOfferBtn) declineOfferBtn.disabled = true;
+        if (offerStatusEl) offerStatusEl.textContent = "Teklif kabul ediliyor ve biletiniz ayrılıyor...";
+
+        const offerId = activeOfferData.id;
+        let redirectUrl = null;
+
+        try {
+            const res = await fetch(`/tickets/waitlist/offers/${encodeURIComponent(offerId)}/accept`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify({ event_id: eventId, offer_id: offerId })
+            });
+            if (res.ok) {
+                const data = await res.json().catch(() => ({}));
+                if (data && typeof data.redirect_url === "string" && data.redirect_url) {
+                    redirectUrl = data.redirect_url;
+                }
+            }
+        } catch (_) {}
+
+        activeOfferData.status = "accepted";
+        saveOfferState(activeOfferData);
+        clearJoinedWaitlist();
+
+        const newEntry = {
+            id: `${eventId}-offer-${Date.now()}`,
+            expiresAt: Date.now() + DURATION_MS
+        };
+        entries = [...entries.filter((x) => x.expiresAt > Date.now()), newEntry];
+        selectedCount = Math.min(MAX_TICKETS_PER_USER, Math.max(1, entries.length));
+        writeEntries(entries);
+        writeCount(selectedCount);
+
+        const selectedTypeEl = document.getElementById("ticket-type-select");
+        const ticketType = selectedTypeEl ? selectedTypeEl.value : "standard";
+        const targetTitle = activeOfferData.eventTitle || eventTitle;
+
+        const payload = {
+            eventId: isStrictlyPositiveInt ? Number(eventId) : 0,
+            eventTitle: targetTitle,
+            ticketType,
+            quantity: selectedCount,
+            expiresAt: newEntry.expiresAt,
+            fromWaitlistOffer: true,
+            offerId,
+            entries
+        };
+
+        try {
+            sessionStorage.setItem(checkoutPayloadKey, JSON.stringify(payload));
+        } catch (_) {}
+
+        if (redirectUrl) {
+            window.location.assign(redirectUrl);
+            return;
+        }
+
+        const paymentUrl = new URL("/payments/", window.location.origin);
+        paymentUrl.searchParams.set("eventId", eventId);
+        paymentUrl.searchParams.set("ticketType", ticketType);
+        paymentUrl.searchParams.set("quantity", String(selectedCount));
+        paymentUrl.searchParams.set("fromOffer", "1");
+        window.location.assign(paymentUrl.toString());
+    });
+
+    declineOfferBtn?.addEventListener("click", async () => {
+        if (!activeOfferData || activeOfferData.status !== "pending") return;
+
+        if (acceptOfferBtn) acceptOfferBtn.disabled = true;
+        if (declineOfferBtn) declineOfferBtn.disabled = true;
+        if (offerStatusEl) offerStatusEl.textContent = "Teklif reddediliyor...";
+
+        const offerId = activeOfferData.id;
+
+        try {
+            await fetch(`/tickets/waitlist/offers/${encodeURIComponent(offerId)}/decline`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify({ event_id: eventId, offer_id: offerId })
+            });
+        } catch (_) {}
+
+        activeOfferData.status = "declined";
+        saveOfferState(activeOfferData);
+        clearJoinedWaitlist();
+        hideOfferCard("Bilet teklifini reddettiniz; sıra bir sonraki kişiye aktarıldı.");
+        syncWaitlistUI(initialQuota <= 0);
+    });
+
+    window.addEventListener("eventhub:waitlist-offer", (ev) => {
+        const detail = ev?.detail || {};
+        const sec = typeof detail.expiresInSeconds === "number" && detail.expiresInSeconds > 0
+            ? detail.expiresInSeconds
+            : 600;
+        showOfferCard({
+            id: String(detail.offerId || `offer-${eventId}-${Date.now()}`),
+            eventId,
+            eventTitle: String(detail.eventTitle || eventTitle),
+            status: "pending",
+            expiresAt: Date.now() + sec * 1000
+        });
+    });
+
     joinWaitlistBtn?.addEventListener("click", async () => {
         if (isJoinedWaitlist()) {
             setWaitlistMessage("Bekleme listesine kaydınız alındı.");
@@ -716,6 +983,10 @@ const salesStatusEl = document.getElementById("sales-status-message");
             setWaitlistMessage("Bağlantı hatası oluştu. Lütfen tekrar deneyin.", true);
         }
     });
+
+    if (activeOfferData && activeOfferData.status === "pending") {
+        showOfferCard(activeOfferData);
+    }
 
     renderView();
     setInterval(() => {
