@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block title %}Etkinliği Düzenle{% endblock %}
+
+{% block content %}
+<div style="background-color: #F7F8FC; padding: 40px 20px; min-height: 80vh;">
+    <div class="event-edit-card" style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 32px; width: 100%; max-width: 720px; margin: 0 auto; box-sizing: border-box; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+        <a href="{{ url_for('events.event_detail', event_id=event.id) }}" style="display: inline-block; color: #2B3A67; font-weight: 600; text-decoration: none; margin-bottom: 20px;">← Etkinlik Detayına Dön</a>
+        <h1 style="color: #172554; margin: 0 0 10px; font-size: 28px;">Etkinliği Düzenle</h1>
+        <p style="color: #64748B; margin: 0 0 30px; line-height: 1.6;">Taslak durumundaki etkinliğin bilgilerini güncelleyin.</p>
+
+        <form action="{{ url_for('events.edit_event', event_id=event.id) }}" method="post">
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label for="title" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Etkinlik Başlığı</label>
+                <input id="title" name="title" type="text" required value="{{ event.title }}" style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label for="category" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Kategori</label>
+                {% set categories = ['Eğitim', 'Konser', 'Konferans', 'Spor', 'Diğer'] %}
+                <select id="category" name="category" required style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
+                    <option value="">Seçiniz</option>
+                    {% for cat in categories %}
+                    <option value="{{ cat }}" {% if event.category == cat %}selected{% endif %}>{{ cat }}</option>
+                    {% endfor %}
+                    {% if event.category and event.category not in categories %}
+                    <option value="{{ event.category }}" selected>{{ event.category }}</option>
+                    {% endif %}
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label for="venue" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Salon <span style="color: #B91C1C;">*</span></label>
+                <select id="venue" name="venue_id" required style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
+                    {% for v in venues %}
+                    <option value="{{ v.id }}" {% if event.venue_id == v.id %}selected{% endif %}>{{ v.name }} (Kapasite: {{ v.capacity }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label for="start_time" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Başlangıç Tarihi ve Saati</label>
+                <input id="start_time" name="start_time" type="datetime-local" required value="{{ event.start_time[:16] }}" style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label for="end_time" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Bitiş Tarihi ve Saati</label>
+                <input id="end_time" name="end_time" type="datetime-local" required value="{{ event.end_time[:16] }}" style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label for="capacity" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Etkinlik Kapasitesi</label>
+                <input id="capacity" name="capacity" type="number" min="1" required value="{{ event.capacity }}" style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 24px;">
+                <label for="price" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Bilet Fiyatı (TL)</label>
+                {% set price_val = event.price | float %}
+                <input id="price" name="price" type="number" min="0" step="0.01" required value="{{ price_val | int if price_val == (price_val | int) else ('%.2f' | format(price_val)) }}" oninput="checkPrice()" style="width: 100%; padding: 12px; border: 1px solid #CBD5E1; border-radius: 8px; box-sizing: border-box; background-color: white; color: #172554; font: inherit; outline-color: #2B3A67;">
+                <small id="price_text" style="display: block; margin-top: 6px; color: #64748B; font-size: 13px;">{% if price_val == 0 %}<strong>Ücretsiz</strong>{% else %}Ücretsiz etkinlikler için 0 giriniz.{% endif %}</small>
+            </div>
+
+            <div style="display: flex; gap: 12px;">
+                <button type="submit" style="flex: 1; padding: 14px; background-color: #2B3A67; color: #FFFFFF; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer;">Değişiklikleri Kaydet</button>
+                <a href="{{ url_for('events.event_detail', event_id=event.id) }}" style="padding: 14px 20px; border: 1px solid #CBD5E1; color: #172554; background-color: #F8FAFC; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-flex; align-items: center;">İptal</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function checkPrice() {
+    var priceInput = document.getElementById('price').value;
+    var priceText = document.getElementById('price_text');
+    if (priceInput === "0") {
+        priceText.innerHTML = "<strong>Ücretsiz</strong>";
+        priceText.style.color = "green";
+    } else {
+        priceText.innerHTML = "Ücretsiz etkinlikler için 0 giriniz.";
+        priceText.style.color = "";
+    }
+}
+</script>
+{% endblock %}

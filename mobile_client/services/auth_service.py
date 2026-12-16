@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from mobile_client.core.constants import (
+    ADMIN_USERNAME,
     DEMO_INVALID_PASSWORD,
     LOCKOUT_DURATION_MINUTES,
     MAX_FAILED_LOGIN_ATTEMPTS,
@@ -121,6 +122,23 @@ def validate_terms(terms_accepted: bool) -> Tuple[bool, str]:
     if not terms_accepted:
         return False, "Devam etmek için Kullanım Koşulları'nı kabul etmelisiniz."
     return True, ""
+
+
+def _build_default_admin_user() -> User:
+    """users.json içinde ayrıca admin kaydı yoksa varsayılan admin kullanıcısı döndürür."""
+    return User(
+        id=0,
+        first_name="Sistem",
+        last_name="Yöneticisi",
+        email=ADMIN_USERNAME,
+        role="admin",
+        is_student=False,
+        student_number=None,
+        notify_email=False,
+        avatar_url=None,
+        created_at="",
+        approved=True,
+    )
 
 
 def dict_to_user(data: dict) -> User:
@@ -236,11 +254,16 @@ class AuthService:
             json.dump(users, f, ensure_ascii=False, indent=2)
 
     def find_user_by_email(self, email: str) -> Optional[User]:
-        """E-posta adresine göre users.json içinden kullanıcıyı bulur."""
+        """E-posta adresine veya admin kullanıcı adına göre kullanıcıyı bulur."""
         cleaned = email.strip().lower()
         for record in self.load_users():
-            if str(record.get("email", "")).strip().lower() == cleaned:
+            rec_email = str(record.get("email", "")).strip().lower()
+            rec_username = str(record.get("username", "")).strip().lower()
+            if rec_email == cleaned or (cleaned == ADMIN_USERNAME
+                                        and rec_username == ADMIN_USERNAME):
                 return dict_to_user(record)
+        if cleaned == ADMIN_USERNAME:
+            return _build_default_admin_user()
         return None
 
     def restore_session(self, token: Optional[str], email: Optional[str]) -> bool:
@@ -253,6 +276,8 @@ class AuthService:
             return False
         if not user:
             return False
+        if user.role == "organizer" and not user.approved:
+            return False
         self.current_token = token
         self.current_user = user
         return True
@@ -262,13 +287,92 @@ class AuthService:
         self.current_token = None
         self.current_user = None
 
+    def get_pending_organizers(self) -> List[User]:
+        """Onay bekleyen organizatör hesaplarını listeler (BR-1.5)."""
+        pending: List[User] = []
+        for record in self.load_users():
+            user = dict_to_user(record)
+            if user.role == "organizer" and not user.approved:
+                pending.append(user)
+        return sorted(pending, key=lambda u: u.id)
+
+    def get_approved_organizers(self) -> List[User]:
+        """Onaylanmış organizatör hesaplarını listeler (BR-1.5)."""
+        approved: List[User] = []
+        for record in self.load_users():
+            user = dict_to_user(record)
+            if user.role == "organizer" and user.approved:
+                approved.append(user)
+        return sorted(approved, key=lambda u: u.id)
+
+    def approve_organizer(
+        self,
+        organizer_id: int,
+        acting_user: Optional[User] = None,
+    ) -> AuthResult:
+        """Yalnızca yönetici (admin) yetkisiyle bekleyen organizatörü onaylar (BR-1.5)."""
+        actor = acting_user or self.current_user
+        if actor is None or actor.role != "admin":
+            return AuthResult(
+                success=False,
+                error_code="forbidden",
+                message="Bu işlem için yönetici (admin) yetkisi gereklidir.",
+            )
+
+        try:
+            users = self.load_users()
+        except (OSError, ConnectionError, ValueError, json.JSONDecodeError):
+            return AuthResult(
+                success=False,
+                error_code="network_error",
+                message="Ağ hatası: Kullanıcı verileri okunamadı. Lütfen tekrar deneyin.",
+            )
+
+        target_record: Optional[dict] = None
+        for record in users:
+            try:
+                rec_id = int(record.get("id", -1))
+            except (TypeError, ValueError):
+                continue
+            if rec_id == int(organizer_id) and str(record.get("role", "")) == "organizer":
+                target_record = record
+                break
+
+        if target_record is None:
+            return AuthResult(
+                success=False,
+                error_code="not_found",
+                message="Onaylanacak organizatör hesabı bulunamadı.",
+            )
+
+        target_record["approved"] = True
+        try:
+            self._save_users(users)
+        except (OSError, ConnectionError, ValueError):
+            return AuthResult(
+                success=False,
+                error_code="network_error",
+                message="Ağ hatası: Onay bilgisi sunucuya yazılamadı.",
+            )
+
+        approved_user = dict_to_user(target_record)
+        full_name = (f"{approved_user.first_name} {approved_user.last_name}".strip()
+                     or approved_user.email)
+        return AuthResult(
+            success=True,
+            message=f"{full_name} organizatör olarak onaylandı.",
+            user=approved_user,
+        )
+
     def login(self, email: str, password: str) -> AuthResult:
         """Kullanıcı girişini doğrular, token üretir ve hataları raporlar."""
         field_errors: Dict[str, str] = {}
+        cleaned_input = email.strip().lower() if isinstance(email, str) else ""
 
-        email_ok, email_err = validate_email(email)
-        if not email_ok:
-            field_errors["email"] = email_err
+        if cleaned_input != ADMIN_USERNAME:
+            email_ok, email_err = validate_email(email)
+            if not email_ok:
+                field_errors["email"] = email_err
 
         if not isinstance(password, str) or not password.strip():
             field_errors["password"] = "Şifre boş bırakılamaz."
@@ -282,7 +386,7 @@ class AuthService:
                 field_errors=field_errors,
             )
 
-        cleaned_email = email.strip().lower()
+        cleaned_email = cleaned_input
         is_locked, remaining_seconds = self.attempt_tracker.is_locked(cleaned_email)
         if is_locked:
             remaining_minutes = max(1, (remaining_seconds + 59) // 60)
@@ -324,6 +428,18 @@ class AuthService:
             )
 
         self.attempt_tracker.reset(cleaned_email)
+
+        # Onaylanmamış organizatör sisteme giriş yapamaz (BR-1.5).
+        if user.role == "organizer" and not user.approved:
+            return AuthResult(
+                success=False,
+                error_code="organizer_not_approved",
+                message=(
+                    "Organizatör hesabınız henüz yönetici tarafından onaylanmadı. "
+                    "Onaylandıktan sonra giriş yapabilirsiniz (BR-1.5)."
+                ),
+            )
+
         token = f"evh_{secrets.token_urlsafe(24)}"
         self.current_token = token
         self.current_user = user
@@ -423,7 +539,7 @@ class AuthService:
         if role == "organizer":
             success_msg = (
                 "Kayıt tamamlandı! Organizatör hesabınız yönetici onayından sonra "
-                "etkinlik oluşturabilir (BR-1.5)."
+                "sisteme giriş yapabilir ve etkinlik oluşturabilir (BR-1.5)."
             )
         else:
             success_msg = "Kayıt başarıyla tamamlandı. Şimdi giriş yapabilirsiniz."
