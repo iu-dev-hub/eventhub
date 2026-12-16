@@ -4,7 +4,7 @@ from playwright.sync_api import Page, expect
 
 
 def test_br34_waitlist_join_ui_and_payload(page: Page, base_url: str):
-    """Kontenjan doluyken /tickets/?event_id=1 üzerinde bekleme listesine katılım isteğini doğrular."""
+    """Kontenjan doluyken bekleme listesine katılım isteğini doğrular."""
     captured_posts: list[str | None] = []
 
     def handle_route(route):
@@ -33,7 +33,7 @@ def test_br34_waitlist_join_ui_and_payload(page: Page, base_url: str):
 
 
 def test_br34_offer_accept_decline_and_no_response_queue_progression(page: Page, base_url: str):
-    """Teklif kabul, red ve yanıtsızlık (süre aşımı) senaryolarında sıranın sonraki kişiye geçişini doğrular."""
+    """Teklif kabul, red ve süre aşımı senaryolarında sıra geçişini doğrular."""
     queue_state = {
         "queue": ["user_1", "user_2", "user_3"],
         "active_offer_to": "user_1",
