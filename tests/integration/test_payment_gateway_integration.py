@@ -1,4 +1,5 @@
 """Entegrasyon testleri: Ödeme sağlayıcı adaptörünün API ile entegrasyonu (TG-149)."""
+
 import pytest
 
 from app import create_app
