@@ -1,4 +1,4 @@
-<section class="event-detail" data-event-id="{{ event.id if event else '1' }}" data-remaining-quota="{{ remaining_quota if remaining_quota is defined else 10 }}" data-can-purchase="true">
+﻿<section class="event-detail" data-event-id="{{ event.id if event else '1' }}" data-remaining-quota="{{ remaining_quota if remaining_quota is defined else 10 }}" data-can-purchase="true">
     <h1>{{ event.title if event and event.title else "Etkinlik Ad?" }}</h1>
     <p>Kalan kontenjan: <strong id="remaining-quota-value">10</strong></p>
     <p id="ticket-limit-info">En fazla 4 bilet se?ebilirsiniz. Se?ili bilet: <strong id="selected-ticket-count">0</strong> / 4 (Kalan ay?rma hakk?: <strong>4</strong>)</p>
@@ -12,8 +12,8 @@
     <div id="multi-ticket-timers"></div>
 
     <div id="waitlist-box" style="display:none;">
-        <p>Kontenjan dolu oldu?u i?in bekleme listesine kat?labilirsiniz.</p>
-        <button type="button" id="join-waitlist-btn">Bekleme Listesine Kat?l</button>
+        <p>Kontenjan dolu olduğu için bekleme listesine katılabilirsiniz.</p>
+        <button type="button" id="join-waitlist-btn">Bekleme Listesine Katıl</button>
         <p id="waitlist-feedback"></p>
     </div>
 
