@@ -40,8 +40,8 @@ def publishing_db(app):
             title="Yapay Zekâ Semineri",
             category="Eğitim",
             venue_id=None,
-            start_time="2026-12-01T10:00",
-            end_time="2026-12-01T12:00",
+            start_time="2027-12-01T10:00",
+            end_time="2027-12-01T12:00",
             capacity=40,
             price=0,
             status="draft",
@@ -173,8 +173,8 @@ def test_missing_or_invalid_datetime_prevents_publishing(publishing_db, field, v
 @pytest.mark.parametrize(
     "start_time,end_time",
     [
-        ("2026-12-01T12:00", "2026-12-01T10:00"),
-        ("2026-12-01T10:00", "2026-12-01T10:00"),
+        ("2027-12-01T12:00", "2027-12-01T10:00"),
+        ("2027-12-01T10:00", "2027-12-01T10:00"),
     ],
 )
 def test_end_time_must_be_after_start_time(publishing_db, start_time, end_time):
@@ -192,8 +192,8 @@ def test_end_time_must_be_after_start_time(publishing_db, start_time, end_time):
 def test_incompatible_datetime_timezones_are_rejected(publishing_db):
     """Saat dilimli ve saat dilimsiz tarihler kontrolsüz karşılaştırılmamalı."""
     event_id = publishing_db["add_event"](
-        start_time="2026-12-01T10:00+03:00",
-        end_time="2026-12-01T12:00",
+        start_time="2027-12-01T10:00+03:00",
+        end_time="2027-12-01T12:00",
     )
 
     ok, event, errors = _publish(publishing_db, event_id)
@@ -283,11 +283,11 @@ def test_deleted_or_unknown_venue_prevents_publishing(publishing_db):
 @pytest.mark.parametrize(
     "candidate_start,candidate_end",
     [
-        ("2026-12-01T11:00", "2026-12-01T13:00"),  # Kısmi çakışma: sağ
-        ("2026-12-01T09:00", "2026-12-01T11:00"),  # Kısmi çakışma: sol
-        ("2026-12-01T09:00", "2026-12-01T13:00"),  # Tam kapsama
-        ("2026-12-01T10:30", "2026-12-01T11:30"),  # İçeride kalma
-        ("2026-12-01T10:00", "2026-12-01T12:00"),  # Tam aynı saat
+        ("2027-12-01T11:00", "2027-12-01T13:00"),  # Kısmi çakışma: sağ
+        ("2027-12-01T09:00", "2027-12-01T11:00"),  # Kısmi çakışma: sol
+        ("2027-12-01T09:00", "2027-12-01T13:00"),  # Tam kapsama
+        ("2027-12-01T10:30", "2027-12-01T11:30"),  # İçeride kalma
+        ("2027-12-01T10:00", "2027-12-01T12:00"),  # Tam aynı saat
     ],
 )
 def test_overlapping_published_event_blocks_publishing(
@@ -308,8 +308,8 @@ def test_overlapping_published_event_blocks_publishing(
 @pytest.mark.parametrize(
     "candidate_start,candidate_end",
     [
-        ("2026-12-01T08:00", "2026-12-01T10:00"),
-        ("2026-12-01T12:00", "2026-12-01T13:00"),
+        ("2027-12-01T08:00", "2027-12-01T10:00"),
+        ("2027-12-01T12:00", "2027-12-01T13:00"),
     ],
 )
 def test_adjacent_time_slots_can_be_published(publishing_db, candidate_start, candidate_end):
