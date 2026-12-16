@@ -135,20 +135,6 @@ def unlock_seats(seats, event_id=DEFAULT_EVENT_ID, now=None):
         raise
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
     """Koltukların güncel durumlarını döner.
 
