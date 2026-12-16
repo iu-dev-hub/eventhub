@@ -38,8 +38,8 @@ def _insert_event(db, **kwargs):
         "title": "Bahar Konseri",
         "category": "Müzik",
         "venue_id": 1,
-        "start_time": "2026-12-01T18:00",
-        "end_time": "2026-12-01T21:00",
+        "start_time": "2027-12-01T18:00",
+        "end_time": "2027-12-01T21:00",
         "capacity": 80,
         "price": 50.0,
         "status": "draft",
@@ -106,7 +106,7 @@ def test_publish_event_blocked_when_no_approval_column_in_users(app):
             "INSERT INTO events ("
             "id, title, category, venue_id, start_time, end_time, "
             "capacity, price, status, organizer_id"
-            ") VALUES (1, 'T', 'C', 1, '2026-12-01T10:00', '2026-12-01T12:00', 50, 0, 'draft', 1)"
+            ") VALUES (1, 'T', 'C', 1, '2027-12-01T10:00', '2027-12-01T12:00', 50, 0, 'draft', 1)"
         )
         db.commit()
 
@@ -210,9 +210,9 @@ def test_non_organizer_roles_cannot_publish_even_if_approved_flag_is_set(db, rol
 @pytest.mark.parametrize(
     "valid_capacity,start_time,end_time",
     [
-        (1, "2026-12-02T10:00", "2026-12-02T12:00"),
-        (99, "2026-12-03T10:00", "2026-12-03T12:00"),
-        (100, "2026-12-04T10:00", "2026-12-04T12:00"),
+        (1, "2027-12-02T10:00", "2027-12-02T12:00"),
+        (99, "2027-12-03T10:00", "2027-12-03T12:00"),
+        (100, "2027-12-04T10:00", "2027-12-04T12:00"),
     ],
 )
 def test_publish_event_capacity_boundary_valid_values(db, valid_capacity, start_time, end_time):
@@ -285,10 +285,10 @@ def test_publish_event_price_boundary_invalid_values(db, invalid_price):
 @pytest.mark.parametrize(
     "start_time,end_time",
     [
-        ("2026-12-01T18:00", "2026-12-01T18:01"),  # Başlangıçtan 1 dk içeride
-        ("2026-12-01T20:59", "2026-12-01T22:00"),  # Bitişten 1 dk içeride
-        ("2026-12-01T17:59", "2026-12-01T18:01"),  # Sol sınırda 1 dk kesişim
-        ("2026-12-01T18:00", "2026-12-01T21:00"),  # Birebir aynı aralık
+        ("2027-12-01T18:00", "2027-12-01T18:01"),  # Başlangıçtan 1 dk içeride
+        ("2027-12-01T20:59", "2027-12-01T22:00"),  # Bitişten 1 dk içeride
+        ("2027-12-01T17:59", "2027-12-01T18:01"),  # Sol sınırda 1 dk kesişim
+        ("2027-12-01T18:00", "2027-12-01T21:00"),  # Birebir aynı aralık
     ],
 )
 def test_publish_event_one_minute_time_overlap_is_rejected(db, start_time, end_time):
@@ -297,8 +297,8 @@ def test_publish_event_one_minute_time_overlap_is_rejected(db, start_time, end_t
         db,
         organizer_id=2,
         status="published",
-        start_time="2026-12-01T18:00",
-        end_time="2026-12-01T21:00",
+        start_time="2027-12-01T18:00",
+        end_time="2027-12-01T21:00",
     )
     candidate_id = _insert_event(
         db,

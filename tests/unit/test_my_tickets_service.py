@@ -1,4 +1,5 @@
 """Birim testleri: get_user_tickets servisi (TG-143)."""
+
 import json
 
 from app import create_app
