@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}Salon Düzenle{% endblock %}
+
+{% block content %}
+<div style="background-color: #F7F8FC; padding: 40px 20px; min-height: 80vh; display: flex; justify-content: center; align-items: flex-start;">
+    <div style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 40px; width: 100%; max-width: 550px; box-shadow: 0 4px 6px rgba(0,0,0,0.05);">
+        <a href="{{ url_for('events.venues_list_ui') }}" style="display: inline-block; color: #2B3A67; font-weight: 600; text-decoration: none; margin-bottom: 16px;">← Salonlara Dön</a>
+        <h1 style="color: #172554; margin-top: 0; margin-bottom: 10px; text-align: center;">Salon Düzenle</h1>
+        <p style="color: #64748B; text-align: center; margin-bottom: 30px;">Mevcut salon bilgilerini güncelleyin. Bağlı etkinliklerin kapasitesi korunur.</p>
+
+        <form action="{{ url_for('events.edit_venue_ui', venue_id=venue.id) }}" method="post">
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label for="name" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Salon Adı</label>
+                <input id="name" name="name" type="text" maxlength="100" required value="{{ venue.name }}" style="width: 100%; padding: 12px; border: 1px solid #E2E8F0; border-radius: 8px; box-sizing: border-box; outline-color: #2B3A67;">
+            </div>
+
+            <div class="form-group" style="margin-bottom: 20px;">
+                <label for="address" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Adres</label>
+                <textarea id="address" name="address" required rows="3" style="width: 100%; padding: 12px; border: 1px solid #E2E8F0; border-radius: 8px; box-sizing: border-box; outline-color: #2B3A67;">{{ venue.address }}</textarea>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 30px;">
+                <label for="capacity" style="color: #172554; font-weight: 600; display: block; margin-bottom: 8px;">Kapasite</label>
+                <input id="capacity" name="capacity" type="number" min="1" required value="{{ venue.capacity }}" style="width: 100%; padding: 12px; border: 1px solid #E2E8F0; border-radius: 8px; box-sizing: border-box; outline-color: #2B3A67;">
+            </div>
+
+            <div style="display: flex; gap: 12px;">
+                <button type="submit" style="flex: 1; background-color: #2B3A67; color: white; padding: 14px; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer;">
+                    Değişiklikleri Kaydet
+                </button>
+                <a href="{{ url_for('events.venues_list_ui') }}" style="padding: 14px 20px; border: 1px solid #CBD5E1; color: #172554; background-color: #F8FAFC; text-decoration: none; border-radius: 8px; font-weight: 600; display: inline-flex; align-items: center;">
+                    İptal
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
