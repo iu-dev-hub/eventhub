@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 
 {% block title %}Biletlerim - EventHub{% endblock %}
 
@@ -218,7 +218,7 @@
         const usedCount = Array.from(tbody.querySelectorAll("tr")).filter(
             (tr) => tr.dataset.entryState === "used"
         ).length;
-        countBadge.textContent = "Giri? Yapan: " + usedCount;
+        countBadge.textContent = "Giriş Yapan: " + usedCount;
     }
 
     function setFeedback(alertClass, message) {
@@ -246,7 +246,7 @@
             const entryMsg = card.querySelector(".entry-status-message");
             if (entryMsg) {
                 entryMsg.className = "alert alert-secondary py-2 px-3 small mb-3 entry-status-message";
-                entryMsg.textContent = "Bu bilet daha ?nce giri?te kullan?lm??t?r.";
+                entryMsg.textContent = "Bu bilet daha önce girişte kullanılmıştır.";
             }
         });
     }
@@ -255,7 +255,7 @@
         e.preventDefault();
         const code = (input.value || "").trim();
         if (!code) {
-            setFeedback("warning", "L?tfen ge?erli bir QR veya bilet kodu girin.");
+            setFeedback("warning", "Lütfen geçerli bir QR veya bilet kodu girin.");
             input.focus();
             return;
         }
@@ -265,7 +265,7 @@
         );
 
         if (!row) {
-            setFeedback("danger", "Ge?ersiz bilet: '" + code + "' kodu sistemde bulunamad?.");
+            setFeedback("danger", "Geçersiz bilet: '" + code + "' kodu sistemde bulunamadı.");
             input.focus();
             input.select();
             return;
@@ -278,7 +278,7 @@
         if (state === "used") {
             setFeedback(
                 "danger",
-                "Bu bilet daha ?nce kullan?lm??t?r. ('" + code + "' kodlu bilet i?in tekrar giri? yap?lamaz.)"
+                "Bu bilet daha önce kullanılmıştır. ('" + code + "' kodlu bilet için tekrar giriş yapılamaz.)"
             );
             input.focus();
             input.select();
@@ -288,14 +288,14 @@
         row.dataset.entryState = "used";
         if (badge) {
             badge.className = "badge bg-secondary entry-state-badge";
-            badge.textContent = "Giri? Yap?ld? (Kullan?ld?)";
+            badge.textContent = "Giriş Yapıldı (Kullanıldı)";
         }
         if (timeCell) {
             timeCell.textContent = formatNow();
         }
         syncTicketCardAsUsed(code);
         refreshCheckedInCount();
-        setFeedback("success", "Ge?erli bilet: '" + code + "' i?in giri? onayland?.");
+        setFeedback("success", "Geçerli bilet: '" + code + "' için giriş onaylandı.");
         input.value = "";
         input.focus();
     });
