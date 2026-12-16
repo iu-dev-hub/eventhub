@@ -1,6 +1,6 @@
 import math
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from app.accounts import services as accounts_services
 
@@ -103,6 +103,127 @@ def get_all_venues():
     # Emircan'ın isteği üzerine sıralama için ORDER BY name eklendi.
     venues = db.execute("SELECT id, name, address, capacity FROM venues ORDER BY name").fetchall()
     return venues
+
+
+def get_venue(db, venue_id):
+    """Tek salonu kimliğine göre sözlük olarak döndürür; yoksa None döner."""
+    if isinstance(venue_id, bool) or not isinstance(venue_id, int) or venue_id < 1:
+        return None
+    row = db.execute(
+        "SELECT id, name, address, capacity FROM venues WHERE id = ?",
+        (venue_id,),
+    ).fetchone()
+    return dict(row) if row is not None else None
+
+
+def update_venue(db, venue_id, name, address, capacity):
+    """Mevcut salonu günceller (BR-2.1, BR-2.3).
+
+    Yetki kontrolü route katmanında (güncel admin) yapılır.
+    Dönüş: (True, venue_dict, []) veya (False, None, [hata mesajları]).
+    Geçersiz işlemlerde veya veritabanı hatasında kayıt değiştirilmez.
+    """
+    if isinstance(venue_id, bool) or not isinstance(venue_id, int) or venue_id < 1:
+        return False, None, ["Geçersiz salon kimliği."]
+
+    existing = get_venue(db, venue_id)
+    if existing is None:
+        return False, None, ["Salon bulunamadı."]
+
+    errors = []
+    clean_name = str(name or "").strip()
+    clean_address = str(address or "").strip()
+
+    if not clean_name or not clean_address or capacity is None or str(capacity).strip() == "":
+        return False, None, ["Salon adı, adresi ve kapasitesi zorunludur."]
+
+    if len(clean_name) > MAX_VENUE_NAME_LENGTH:
+        errors.append(f"Salon adı en fazla {MAX_VENUE_NAME_LENGTH} karakter olabilir.")
+
+    cap_val = None
+    try:
+        if isinstance(capacity, bool):
+            raise ValueError
+        cap_val = int(str(capacity).strip())
+    except ValueError:
+        errors.append("Salon kapasitesi geçerli bir tam sayı olmalıdır.")
+    else:
+        if cap_val < 1:
+            errors.append("Salon kapasitesi en az 1 olmalıdır.")
+
+    if errors:
+        return False, None, errors
+
+    if db.execute(
+        "SELECT 1 FROM venues WHERE name = ? AND id != ?",
+        (clean_name, venue_id),
+    ).fetchone():
+        return False, None, ["Bu isimde bir salon zaten mevcut."]
+
+    max_event_row = db.execute(
+        "SELECT MAX(capacity) AS max_cap FROM events WHERE venue_id = ?",
+        (venue_id,),
+    ).fetchone()
+    max_event_cap = max_event_row["max_cap"] if max_event_row is not None else None
+    if max_event_cap is not None and cap_val < max_event_cap:
+        return (
+            False,
+            None,
+            [
+                f"Salon kapasitesi ({cap_val}), bu salona bağlı mevcut etkinliklerin "
+                f"kapasitesinden ({max_event_cap}) küçük olamaz."
+            ],
+        )
+
+    try:
+        db.execute(
+            "UPDATE venues SET name = ?, address = ?, capacity = ? WHERE id = ?",
+            (clean_name, clean_address, cap_val, venue_id),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return False, None, ["Bu isimde bir salon zaten mevcut."]
+    except sqlite3.Error:
+        db.rollback()
+        return False, None, ["Salon güncellenirken veritabanı hatası oluştu."]
+
+    return True, get_venue(db, venue_id), []
+
+
+def delete_venue(db, venue_id):
+    """Hiçbir etkinliğe bağlı olmayan salonu güvenli şekilde siler (BR-2.1).
+
+    Bağlı etkinliği bulunan salonlar fiziksel olarak silinmez; etkinlik,
+    bilet, rezervasyon ve ödeme kayıtları korunur.
+    """
+    if isinstance(venue_id, bool) or not isinstance(venue_id, int) or venue_id < 1:
+        return False, ["Geçersiz salon kimliği."]
+
+    if get_venue(db, venue_id) is None:
+        return False, ["Salon bulunamadı."]
+
+    linked_count = db.execute(
+        "SELECT COUNT(*) FROM events WHERE venue_id = ?",
+        (venue_id,),
+    ).fetchone()[0]
+    if linked_count > 0:
+        return False, ["Bu salona bağlı etkinlikler bulunduğu için salon silinemez."]
+
+    try:
+        cursor = db.execute("DELETE FROM venues WHERE id = ?", (venue_id,))
+        if cursor.rowcount != 1:
+            db.rollback()
+            return False, ["Salon bulunamadı."]
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return False, ["Bu salona bağlı kayıtlar bulunduğu için salon silinemez."]
+    except sqlite3.Error:
+        db.rollback()
+        return False, ["Salon silinirken veritabanı hatası oluştu."]
+
+    return True, []
 
 
 class EventPermissionError(PermissionError):
@@ -265,6 +386,160 @@ def create_draft_event(
     return True, get_event(db, cursor.lastrowid), []
 
 
+def update_draft_event(
+    db,
+    event_id,
+    organizer_id,
+    title,
+    category,
+    start_time,
+    end_time,
+    capacity,
+    price,
+    *,
+    venue_id=None,
+):
+    """Onaylı etkinlik sahibinin kendi taslak etkinliğini günceller (BR-1.5, BR-2.2–2.4).
+
+    İptal edilmiş ve yayınlanmış etkinlikler düzenlenemez; çakışma kontrolünde
+    düzenlenen etkinliğin kendi kaydı hariç tutulur.
+    """
+    if isinstance(event_id, bool) or not isinstance(event_id, int) or event_id < 1:
+        return False, None, ["Geçersiz etkinlik kimliği."]
+
+    permission_msg = (
+        "Etkinliği düzenlemek için yönetici onaylı etkinlik sahibi organizatör olmalısınız."
+    )
+    if not is_approved_organizer(organizer_id, db):
+        raise EventPermissionError(permission_msg)
+
+    event = get_event(db, event_id)
+    if event is None:
+        return False, None, ["Etkinlik bulunamadı."]
+
+    if event["organizer_id"] != organizer_id:
+        raise EventPermissionError(permission_msg)
+
+    if event["status"] == "cancelled":
+        return False, None, ["İptal edilmiş etkinlikler düzenlenemez."]
+    if event["status"] == "published":
+        return False, None, ["Yayınlanmış etkinlikler PO onayı olmadan düzenlenemez."]
+    if event["status"] != "draft":
+        return False, None, ["Yalnızca taslak etkinlikler düzenlenebilir."]
+
+    clean_title = str(title or "").strip()
+    clean_category = str(category or "").strip()
+    clean_start = str(start_time or "").strip()
+    clean_end = str(end_time or "").strip()
+    venue_id_s = "" if venue_id is None else str(venue_id).strip()
+    cap_s = "" if capacity is None else str(capacity).strip()
+    price_s = "" if price is None else str(price).strip()
+
+    if not all([clean_title, clean_category, venue_id_s, clean_start, clean_end, cap_s, price_s]):
+        return False, None, ["Lütfen tüm zorunlu alanları doldurun."]
+
+    errors = []
+    cap_val = None
+    price_val = None
+    try:
+        if isinstance(capacity, bool):
+            raise ValueError
+        cap_val = int(cap_s)
+    except ValueError:
+        errors.append("Etkinlik kapasitesi geçerli bir tam sayı olmalıdır.")
+    try:
+        if isinstance(price, bool):
+            raise ValueError
+        price_val = float(price_s)
+        if not math.isfinite(price_val):
+            raise ValueError
+    except ValueError:
+        errors.append("Bilet fiyatı geçerli bir sayı olmalıdır.")
+    if errors:
+        return False, None, errors
+
+    start_dt = _parse_form_datetime(clean_start)
+    end_dt = _parse_form_datetime(clean_end)
+    if start_dt is None or end_dt is None:
+        errors.append("Başlangıç ve bitiş zamanı geçerli bir tarih olmalıdır.")
+    elif end_dt <= start_dt:
+        errors.append("Bitiş zamanı başlangıç zamanından sonra olmalıdır.")
+    if cap_val < 1:
+        errors.append("Etkinlik kapasitesi en az 1 olmalıdır.")
+    if price_val < 0:
+        errors.append("Bilet fiyatı negatif olamaz.")
+
+    try:
+        venue_row = None
+        if venue_id_s.isascii() and venue_id_s.isdigit():
+            venue_row = db.execute(
+                "SELECT id, capacity FROM venues WHERE id = ?",
+                (int(venue_id_s),),
+            ).fetchone()
+        if venue_row is None:
+            errors.append("Seçilen salon bulunamadı.")
+        elif cap_val > venue_row["capacity"]:
+            errors.append(
+                f"Etkinlik kapasitesi ({cap_val}), salon kapasitesini "
+                f"({venue_row['capacity']}) aşamaz."
+            )
+        if errors:
+            return False, None, errors
+
+        # BR-2.4: Aynı salonda yayınlanmış etkinliklerle çakışma (kendi kaydı hariç)
+        published_events = db.execute(
+            """
+            SELECT id, start_time, end_time
+            FROM events
+            WHERE venue_id = ? AND status = 'published' AND id != ?
+            """,
+            (venue_row["id"], event_id),
+        ).fetchall()
+        for other in published_events:
+            other_start = _parse_form_datetime(other["start_time"])
+            other_end = _parse_form_datetime(other["end_time"])
+            if other_start is None or other_end is None:
+                continue
+            try:
+                if start_dt < other_end and end_dt > other_start:
+                    return (
+                        False,
+                        None,
+                        ["Aynı salonda bu saatlerde yayınlanmış başka bir etkinlik var."],
+                    )
+            except TypeError:
+                return False, None, ["Etkinliklerin saat dilimi bilgileri uyumsuz."]
+
+        cursor = db.execute(
+            """
+            UPDATE events
+            SET title = ?, category = ?, venue_id = ?, start_time = ?,
+                end_time = ?, capacity = ?, price = ?
+            WHERE id = ? AND organizer_id = ? AND status = 'draft'
+            """,
+            (
+                clean_title,
+                clean_category,
+                venue_row["id"],
+                clean_start,
+                clean_end,
+                cap_val,
+                price_val,
+                event_id,
+                organizer_id,
+            ),
+        )
+        if cursor.rowcount != 1:
+            db.rollback()
+            return False, None, ["Yalnızca taslak etkinlikler düzenlenebilir."]
+        db.commit()
+    except sqlite3.Error:
+        db.rollback()
+        return False, None, ["Etkinlik güncellenirken bir veritabanı hatası oluştu."]
+
+    return True, get_event(db, event_id), []
+
+
 def get_event(db, event_id):
     """TG-189: Etkinliği salon bilgileriyle birlikte tek sorguda döndürür.
 
@@ -343,8 +618,8 @@ def list_events_by_organizer(db, organizer_id):
     return [dict(r) for r in rows]
 
 
-def _validate_event_for_publishing(db, event):
-    """TG-173: Yayınlamadan önce BR-2.2, BR-2.3 ve BR-2.4 kurallarını doğrular.
+def _validate_event_for_publishing(db, event, *, now=None):
+    """TG-173/TG-306: Yayınlama öncesi BR-2.2, BR-2.3, BR-2.4 ve BR-2.5 kontrolleri.
 
     Geçerli sonuç boş hata listesidir. Bu fonksiyon veritabanını değiştirmez.
     """
@@ -399,6 +674,24 @@ def _validate_event_for_publishing(db, event):
 
     if errors:
         return errors
+
+    # BR-2.5: Etkinlik en az 60 dakika önceden yayınlanmış olmalı.
+    # Formdan gelen saat dilimsiz tarihler Türkiye yerel saati olarak kabul edilir.
+    # Saat dilimi içeren tarihler karşılaştırmadan önce İstanbul saatine çevrilir.
+    istanbul_tz = timezone(timedelta(hours=3))
+    start_local = (
+        start.replace(tzinfo=istanbul_tz)
+        if start.tzinfo is None or start.utcoffset() is None
+        else start.astimezone(istanbul_tz)
+    )
+    current_time = now if now is not None else datetime.now(istanbul_tz)
+    current_local = (
+        current_time.replace(tzinfo=istanbul_tz)
+        if current_time.tzinfo is None or current_time.utcoffset() is None
+        else current_time.astimezone(istanbul_tz)
+    )
+    if start_local < current_local + timedelta(hours=1):
+        return ["Etkinlik başlangıcına en az 1 saat kala yayınlama yapılabilir."]
 
     # BR-2.4: Başka bir yayınlanmış etkinlikle salon ve zaman çakışması olmamalı.
     published_events = db.execute(
@@ -591,4 +884,57 @@ def get_event_booking_summary(db, event_id):
         "confirmed_reservations": confirmed,
         "pending_reservations": pending,
         "has_active_bookings": any((paid, reserved, confirmed, pending)),
+    }
+
+
+def get_event_ticket_purchase_state(db, event, *, now=None):
+    """Yayınlanmış etkinliğin Events tarafındaki bilet satışı uygunluğunu değerlendirir.
+
+    - BR-3.3: Başlangıca 60 dakikadan az kaldıysa satış kapalı kabul edilir.
+    - Bölüm 6.3: Tickets/Payments arasında birleşik ve doğrulanmış kalan kontenjan
+      sözleşmesi henüz bulunmadığından kesin olmayan `remaining_capacity` sayısı
+      üretilmez ve satış kararında kullanılmaz; hiçbir tablo değiştirilmez.
+    """
+    if not event or event.get("status") != "published":
+        return {
+            "show_section": False,
+            "can_buy": False,
+            "sales_closed": False,
+            "remaining_capacity": None,
+            "quota_verified": False,
+            "notice": None,
+        }
+
+    sales_closed = False
+    start = _parse_form_datetime(event.get("start_time"))
+    if start is not None:
+        istanbul_tz = timezone(timedelta(hours=3))
+        start_local = (
+            start.replace(tzinfo=istanbul_tz)
+            if start.tzinfo is None or start.utcoffset() is None
+            else start.astimezone(istanbul_tz)
+        )
+        current_time = now if now is not None else datetime.now(istanbul_tz)
+        current_local = (
+            current_time.replace(tzinfo=istanbul_tz)
+            if current_time.tzinfo is None or current_time.utcoffset() is None
+            else current_time.astimezone(istanbul_tz)
+        )
+        if start_local < current_local + timedelta(minutes=60):
+            sales_closed = True
+
+    if sales_closed:
+        can_buy = False
+        notice = "Bilet satışı etkinlik başlangıcından 1 saat önce kapanmıştır."
+    else:
+        can_buy = True
+        notice = None
+
+    return {
+        "show_section": True,
+        "can_buy": can_buy,
+        "sales_closed": sales_closed,
+        "remaining_capacity": None,
+        "quota_verified": False,
+        "notice": notice,
     }
