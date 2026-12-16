@@ -218,7 +218,7 @@
         const usedCount = Array.from(tbody.querySelectorAll("tr")).filter(
             (tr) => tr.dataset.entryState === "used"
         ).length;
-        countBadge.textContent = "Giriş Yapan: " + usedCount;
+        countBadge.textContent = "Giri? Yapan: " + usedCount;
     }
 
     function setFeedback(alertClass, message) {
@@ -232,11 +232,31 @@
         return now.toTimeString().slice(0, 5);
     }
 
+    function syncTicketCardAsUsed(code) {
+        const normalized = code.toLowerCase();
+        const cards = document.querySelectorAll("#tickets-list .ticket-card");
+        cards.forEach((card) => {
+            if ((card.dataset.qrCode || "").toLowerCase() !== normalized) return;
+            card.dataset.ticketStatus = "used";
+            const statusBadge = card.querySelector(".status-badge");
+            if (statusBadge) {
+                statusBadge.className = "badge bg-secondary status-badge";
+                statusBadge.textContent = "Daha ?nce Kullan?ld?";
+            }
+            const entryMsg = card.querySelector(".entry-status-message");
+            if (entryMsg) {
+                entryMsg.className = "alert alert-secondary py-2 px-3 small mb-3 entry-status-message";
+                entryMsg.textContent = "Bu bilet daha ?nce giri?te kullan?lm??t?r.";
+            }
+        });
+    }
+
     form.addEventListener("submit", (e) => {
         e.preventDefault();
         const code = (input.value || "").trim();
         if (!code) {
-            setFeedback("warning", "Lütfen geçerli bir QR veya bilet kodu girin.");
+            setFeedback("warning", "L?tfen ge?erli bir QR veya bilet kodu girin.");
+            input.focus();
             return;
         }
 
@@ -245,7 +265,9 @@
         );
 
         if (!row) {
-            setFeedback("danger", "Geçersiz bilet: '" + code + "' kodu sistemde bulunamadı.");
+            setFeedback("danger", "Ge?ersiz bilet: '" + code + "' kodu sistemde bulunamad?.");
+            input.focus();
+            input.select();
             return;
         }
 
@@ -256,25 +278,30 @@
         if (state === "used") {
             setFeedback(
                 "danger",
-                "Uyarı: '" + code + "' kodlu bilet daha önce girişte kullanılmış! Tekrar giriş yapılamaz."
+                "Bu bilet daha ?nce kullan?lm??t?r. ('" + code + "' kodlu bilet i?in tekrar giri? yap?lamaz.)"
             );
+            input.focus();
+            input.select();
             return;
         }
 
         row.dataset.entryState = "used";
         if (badge) {
             badge.className = "badge bg-secondary entry-state-badge";
-            badge.textContent = "Giriş Yapıldı (Kullanıldı)";
+            badge.textContent = "Giri? Yap?ld? (Kullan?ld?)";
         }
         if (timeCell) {
             timeCell.textContent = formatNow();
         }
+        syncTicketCardAsUsed(code);
         refreshCheckedInCount();
-        setFeedback("success", "Geçerli bilet: '" + code + "' için giriş onaylandı.");
+        setFeedback("success", "Ge?erli bilet: '" + code + "' i?in giri? onayland?.");
         input.value = "";
+        input.focus();
     });
 
     refreshCheckedInCount();
 })();
+</script>
 </script>
 {% endblock %}
