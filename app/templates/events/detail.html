@@ -28,6 +28,10 @@
                 <span class="badge badge-draft status-badge status-draft" style="background-color: #FEF3C7; color: #92400E; padding: 6px 14px; border-radius: 9999px; font-weight: 600; font-size: 14px; white-space: nowrap;">
                     Taslak
                 </span>
+                {% elif event.status == 'cancelled' %}
+                <span class="badge badge-cancelled status-badge status-cancelled" style="background-color: #FEE2E2; color: #991B1B; padding: 6px 14px; border-radius: 9999px; font-weight: 600; font-size: 14px; white-space: nowrap;">
+                    İptal Edildi
+                </span>
                 {% else %}
                 <span class="badge status-badge" style="background-color: #E2E8F0; color: #475569; padding: 6px 14px; border-radius: 9999px; font-weight: 600; font-size: 14px;">
                     {{ event.status | e }}
@@ -97,20 +101,41 @@
                     </span>
                 </div>
 
-                {% if event.status == 'draft' and (user_role | default(none)) == 'organizer' and (current_user_id | default(none)) is not none and (event.organizer_id | default(none)) is not none and event.organizer_id == current_user_id %}
-                <form action="{{ url_for('events.publish', event_id=event.id) }}" method="post" style="margin: 0;">
-                    <button type="submit" class="btn btn-publish" style="background-color: #10B981; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
-                        Yayınla
-                    </button>
-                </form>
-                {% endif %}
-                {% if can_cancel_event | default(false) %}
-                <form action="{{ url_for('events.cancel', event_id=event.id) }}" method="post" style="margin: 0;" onsubmit="return confirm('Bu etkinliği iptal etmek istediğinize emin misiniz? İptal işlemi geri alınamaz.');">
-                    <button type="submit" class="btn btn-cancel-event" style="background-color: #B91C1C; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
-                        Etkinliği İptal Et
-                    </button>
-                </form>
-                {% endif %}
+                <div class="event-actions" style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    {% if event.status == 'published' %}
+                        {% set has_state = purchase_state is defined %}
+                        {% set can_buy_ticket = purchase_state.can_buy if has_state else true %}
+                        {% set buy_ticket_url = purchase_state.url if has_state else url_for('tickets.index', event_id=event.id) %}
+                        {% if can_buy_ticket and buy_ticket_url %}
+                        <a href="{{ buy_ticket_url }}" class="btn btn-buy-ticket" style="display: inline-block; background-color: #2563EB; color: #FFFFFF; text-decoration: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; font-size: 15px;">
+                            Bilet Al
+                        </a>
+                        {% elif has_state and purchase_state.notice %}
+                        <span class="purchase-status-notice" style="display: inline-block; background-color: #FEF3C7; color: #92400E; padding: 10px 16px; border-radius: 8px; font-weight: 600; font-size: 14px;">
+                            {{ purchase_state.notice }}
+                        </span>
+                        {% endif %}
+                    {% endif %}
+                    {% if can_edit_event | default(false) %}
+                    <a href="{{ url_for('events.edit_event', event_id=event.id) }}" class="btn btn-edit-event" style="display: inline-block; background-color: #EEF2FF; color: #1E3A8A; border: 1px solid #C7D2FE; text-decoration: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; font-size: 15px;">
+                        Etkinliği Düzenle
+                    </a>
+                    {% endif %}
+                    {% if can_publish_event | default(false) %}
+                    <form action="{{ url_for('events.publish', event_id=event.id) }}" method="post" style="margin: 0;">
+                        <button type="submit" class="btn btn-publish" style="background-color: #10B981; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
+                            Yayınla
+                        </button>
+                    </form>
+                    {% endif %}
+                    {% if can_cancel_event | default(false) %}
+                    <form action="{{ url_for('events.cancel', event_id=event.id) }}" method="post" style="margin: 0;" onsubmit="return confirm('Bu etkinliği iptal etmek istediğinize emin misiniz? İptal işlemi geri alınamaz.');">
+                        <button type="submit" class="btn btn-cancel-event" style="background-color: #B91C1C; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
+                            Etkinliği İptal Et
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>
