@@ -1,4 +1,4 @@
-# İhtiyaç Dokümanı (Business Rules) — Sürüm 1.3
+# İhtiyaç Dokümanı (Business Rules) — Sürüm 1.4
 
 **EventHub**
 Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
@@ -66,6 +66,20 @@ Hazırlayan: EventHub Teknoloji, Ürün Ekibi (müşteri)
 - **BR-4.7** Organizatörler kendi etkinliklerinin, yöneticiler tüm etkinliklerin
   raporlarını görebilmelidir.
 
+## BR-5. Mobil Uygulama (team-mobile)
+
+- **BR-5.1** Mobil uygulama üzerinden etkinlikler listelenebilir, kategoriye ve arama
+  metnine göre filtrelenebilir; katılımcılara yalnızca yayındaki (`published`)
+  etkinlikler gösterilir.
+- **BR-5.2** Mobil uygulamada giriş yapmamış kullanıcılar yalnızca giriş ve kayıt
+  ekranlarına erişebilir; korumalı ekranlara erişim için kimlik doğrulama zorunludur.
+- **BR-5.3** Mobil bilet seçiminde etkinlik için tanımlı bilet türleri (ör. Standart,
+  VIP veya ücretsiz) ve fiyatları gösterilir; seçilen kategori ve adede göre toplam
+  tutar anlık hesaplanır.
+- **BR-5.4** Mobil ödeme onaylandığında bilet kaydı ve benzersiz QR kodu oluşturulur
+  ve kalan kontenjan güncellenir. (Koltuk seçimi, "Kapsam dışı" bölümündeki koltuk
+  kararına bağlıdır.)
+
 ## Durumlar
 
 **Etkinlik (`events.status`)**
@@ -109,3 +123,4 @@ harita entegrasyonu. Bildirimler yalnızca platform içinde gösterilir.
 | 1.1 | 2026-11-06 | BR-1.7, BR-1.8, BR-1.9 eklendi: Detay sayfası, sayfa navigasyonu ve öğrenci doğrulama | team-accounts (Müşteri görüşmesi) |
 | 1.2 | 2026-11-27 | BR-3.1 bilet sınırı ürün ekibi notu doğrultusunda 2 olarak güncellendi | team-mobile / PO onayı (TG-184) |
 | 1.3 | 2026-12-04 | Mobil uygulama kapsama alındı; koltuk kararı eklendi; başlıktaki sürüm numarası düzeltildi | Müşteri (öğretim üyesi) |
+| 1.4 | 2026-12-10 | BR-5 Mobil Uygulama (team-mobile) kuralları eklendi | team-mobile / PO onayı (TG-239) |
