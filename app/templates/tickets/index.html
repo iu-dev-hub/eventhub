@@ -79,6 +79,7 @@
     const isPurchaseAllowed = canPurchaseAttr !== "false" && !forceSoldOut;
 
     if (!hasValidEventId && eventIdAlert) {
+        eventIdAlert.textContent = "Geçerli bir etkinlik seçilmediği için bilet işlemleri sınırlandırıldı.";
         eventIdAlert.style.display = "block";
     }
 

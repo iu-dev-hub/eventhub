@@ -1,4 +1,4 @@
-import re
+﻿import re
 
 from playwright.sync_api import Page, expect
 
@@ -66,4 +66,4 @@ def test_organizer_qr_checkin_first_scan_and_duplicate_warning(page: Page, base_
     qr_input.fill("QR-101")
     qr_submit.click()
     expect(feedback).to_be_visible()
-    expect(feedback).to_contain_text("Bu bilet daha ?nce kullan?lm??t?r")
+    expect(feedback).to_contain_text("Bu bilet daha önce kullanılmıştır")
