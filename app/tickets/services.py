@@ -2,6 +2,9 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.db import get_db
 
+# BR-3.3 — Satış etkinlikten 1 saat önce kapanır
+SALES_CLOSE_MINUTES = 60
+
 # İş kuralı sabitleri
 ACTIVE_TICKET_STATUSES = (
     "reserved",
@@ -68,6 +71,7 @@ def get_remaining_capacity(event_id: int) -> int:
 def purchase_ticket(event_id: int, user_id: int) -> int:
     """Etkinlik için bilet satın alır; kontenjan doluysa hata fırlatır (BR-3.2)."""
     db = get_db()
+    validate_sales_open(event_id)
 
     # Kontenjan kontrolü (Kalan kontenjan 0 veya daha azsa engelle)
     remaining = get_remaining_capacity(event_id)
@@ -117,6 +121,7 @@ def cancel_ticket(ticket_id: int) -> None:
 def reserve_ticket(event_id: int, user_id: int) -> int:
     """Ücretli etkinlik için 15 dakikalık geçici rezervasyon oluşturur (US #211)."""
     db = get_db()
+    validate_sales_open(event_id)
 
     remaining = get_remaining_capacity(event_id)
     if remaining <= 0:
@@ -165,15 +170,20 @@ def confirm_reservation(ticket_id: int) -> None:
     )
     db.commit()
 
+
 def is_user_on_waitlist(user_id: int, event_id: int) -> bool:
     """Kullanıcının ilgili etkinlikte bekleme listesinde olup olmadığını kontrol eder."""
-    row = get_db().execute(
-        """
+    row = (
+        get_db()
+        .execute(
+            """
         SELECT 1 FROM waitlist
         WHERE user_id = ? AND event_id = ?
         """,
-        (user_id, event_id),
-    ).fetchone()
+            (user_id, event_id),
+        )
+        .fetchone()
+    )
     return row is not None
 
 
@@ -197,3 +207,70 @@ def join_waitlist(user_id: int, event_id: int) -> None:
         (user_id, event_id),
     )
     db.commit()
+
+
+def validate_sales_open(event_id: int) -> None:
+    """Etkinlik başlangıcına 1 saatten az kaldıysa satışı engeller (BR-3.3).
+
+    Kural ihlalinde Türkçe mesajlı ValueError fırlatır.
+    """
+    db = get_db()
+    row = db.execute("SELECT start_time FROM events WHERE id = ?", (event_id,)).fetchone()
+
+    if not row or not row["start_time"]:
+        raise ValueError("Etkinlik başlangıç zamanı bulunamadı.")
+
+    # start_time ISO formatında bekleniyor (ör: 2026-12-15T14:00)
+    # start_time ISO formatında bekleniyor (ör: 2026-12-15T14:00)
+    try:
+        start_dt = datetime.fromisoformat(row["start_time"].replace("Z", "+00:00"))
+    except ValueError as err:
+        raise ValueError("Etkinlik başlangıç zamanı geçersiz.") from err
+
+    now = datetime.now(timezone.utc)
+    if start_dt.tzinfo is None:
+        start_dt = start_dt.replace(tzinfo=timezone.utc)
+
+    time_left = start_dt - now
+    if time_left < timedelta(minutes=SALES_CLOSE_MINUTES):
+        raise ValueError("Bilet satışları etkinlik başlangıcından 1 saat önce kapanmıştır.")
+
+
+def validate_and_use_ticket(qr_code: str) -> dict:
+    """QR kod ile bileti doğrular ve giriş kaydı oluşturur (BR-3.6, 3.7).
+
+    Başarılıysa bilet bilgilerini döner, aksi halde ValueError fırlatır.
+    Daha önce kullanılmış veya geçersiz biletleri engeller.
+    """
+    db = get_db()
+    ticket = db.execute(
+        """
+        SELECT id, event_id, user_id, status, qr_code
+        FROM tickets
+        WHERE qr_code = ?
+        """,
+        (qr_code,),
+    ).fetchone()
+
+    if not ticket:
+        raise ValueError("Geçersiz QR kod. Bilet bulunamadı.")
+
+    if ticket["status"] == "used":
+        raise ValueError("Bu bilet daha önce kullanılmış.")
+
+    if ticket["status"] != "paid":
+        raise ValueError("Bilet geçerli değil veya ödenmemiş.")
+
+    # Giriş kaydı: status'u used yap
+    db.execute(
+        "UPDATE tickets SET status = 'used' WHERE id = ?",
+        (ticket["id"],),
+    )
+    db.commit()
+
+    return {
+        "ticket_id": ticket["id"],
+        "event_id": ticket["event_id"],
+        "user_id": ticket["user_id"],
+        "status": "used",
+    }
