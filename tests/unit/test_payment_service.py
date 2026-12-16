@@ -256,6 +256,8 @@ def test_seat_lock_validation_blocks_unlocked_expired_and_other_user_locks(
         )
         assert res_expired == {"success": False, "message": "Koltuk kilitli değil"}
 
+        assert mock_gateway.charge.call_count == 0
+
         # 4. Geçerli kilit
         services.lock_seats(["L3"], event_id=1, now=start, user_id=7)
         mock_gateway.charge.return_value = {
