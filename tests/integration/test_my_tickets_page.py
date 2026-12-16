@@ -1,4 +1,5 @@
 """Entegrasyon testleri: Biletlerim (My Tickets) sayfası kullanıcı arayüzü (TG-141)."""
+
 import json
 
 import pytest
@@ -21,7 +22,7 @@ def test_my_tickets_page_renders_successfully(client):
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert "Biletlerim" in html
-    assert "id=\"my-tickets-title\"" in html
+    assert 'id="my-tickets-title"' in html
 
 
 def test_my_tickets_page_shows_empty_state_when_no_tickets(client):
