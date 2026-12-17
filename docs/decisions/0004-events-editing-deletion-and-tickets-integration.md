@@ -40,9 +40,13 @@
 - `cancelled` etkinlikler düzenlenemez (`409`).
 - `published` etkinliklerde salon, saat, fiyat ve kapasite değişikliği bilet/ödeme kayıtlarını etkileyeceği için **PO kararı olmadan kapalı tutulur (`409`)**.
 
-### 4. Etkinlik İptali ve Fiziksel Silme Sınırı (`BR-2.7`)
-- Mevcut `app/events/cancellation.py` ve `POST /events/<id>/cancel` yapısı korunmuştur: yalnızca onaylı sahip organizatör yayınlanmış etkinliği onay penceresiyle `cancelled` yapabilir; bilet, rezervasyon ve ödeme kayıtları silinmez.
-- Bileti satılmış, aktif rezervasyonu bulunan veya yayınlanmış etkinlikler fiziksel olarak silinemez. İlişkisiz taslak etkinliklerin fiziksel silinmesi için iş kuralı/PO onayı kesinleşmediğinden uygulanmamıştır.
+### 4. Etkinlik İptali ve Güvenli Fiziksel Silme Politikası (`BR-2.7`)
+- **Mevcut iptal akışı korunmuştur:** `app/events/cancellation.py` ve `POST /events/<id>/cancel` üzerinden yalnızca onaylı etkinlik sahibi organizatör yayınlanmış etkinliği onay penceresiyle `cancelled` yapabilir; bilet, rezervasyon ve ödeme kayıtları silinmez.
+- **Uygulanan — Biletsiz/rezervasyonsuz etkinliğin güvenli silinmesi (`POST /events/<id>/delete`, `services.delete_event`):**
+  - Yalnızca yönetici onaylı etkinlik sahibi organizatör, `draft` veya `published` durumunda olan ve hiçbir `tickets`, `reservations`, `reservation_seats`, kilitli/satılmış `seats` veya `waitlist` kaydına bağlı olmayan etkinliği tarayıcı onay penceresi sonrasında fiziksel olarak silebilir (`GET` → `405`).
+  - Bilet, rezervasyon, ödeme veya kilitli/satılmış koltuk kaydı bulunan etkinlikler fiziksel olarak silinemez (`409 Conflict`); bunun yerine iptal akışı kullanılır.
+  - İptal edilmiş (`cancelled`) etkinliklerin geçmiş kayıtları korunur; fiziksel olarak silinemez (`409 Conflict`).
+  - Hata veya yabancı anahtar ihlali durumunda `rollback` yapılır; başka modüllerin tabloları değiştirilmez.
 - İptal sonrası bilet durum güncellemesi ve gerçek para iadesi (`BR-4.5`) **Team Tickets & Team Payments** sorumluluğundadır.
 
 ### 5. Events → Tickets `Bilet Al` Yönlendirmesi ve Kalan Kontenjan Sınırı (`BR-3.1`, `BR-3.2`, `BR-3.3`, `BR-3.5`)
@@ -53,12 +57,12 @@
   2. `used` durumundaki biletlerin `ACTIVE_TICKET_STATUSES` dışında kaldığı için boş yer gibi sayıldığı,
   3. Payments'ın `reservations` tablosundaki kayıtların sorguya yansımadığı
   tespit edilmiştir. Bu nedenle kesin olmayan `Kalan Kontenjan: X Kişi` gösterimi Events detay şablonundan kaldırılmış, yalnızca toplam `events.capacity` bilgisi korunmuş ve doğrulanmamış sayı satış kararında kullanılmamıştır.
-- **Tickets / Payments Bağımlılıkları (`PARTIAL`):** `app/tickets/routes.py` içindeki `index()` fonksiyonu şu an `event_id` okumadan `event=None` döndürmekte, istemci tarafında `localStorage` sayaçları kullanmakta ve `BR-3.1` için `4` bilet sınırı göstermektedir (`business-rules.md` gereği `2` olmalıdır). Gerçek uçtan uca satın alma ve tek kaynaklı kontenjan entegrasyonu `team-tickets` ve `team-payments` geliştirmelerine bağlıdır.
+- **Tickets / Payments Bağımlılıkları (`BLOCKED — Tickets/Payments`):** `app/tickets/routes.py` içindeki `index()` fonksiyonu şu an `event_id` okumadan `event=None` döndürmekte ve istemci tarafında `localStorage` sayaçları kullanmaktadır (`docs/business-rules.md` `BR-3.1` metni `2` bilet yazarken Tickets tarafı eğitmen dokümanına dayalı `4` bilet sınırı uygulamaktadır; bu farklılık ayrı dokümantasyon uyuşmazlığı olarak izlenmektedir). Events ekibinin talepleri GitHub **Discussion #204** (Tickets) ve **Discussion #205** (Payments) üzerinden iletilmiştir; gerçek uçtan uca satın alma, birleşik kontenjan ve iade akışları ilgili açık PR'ların (`#138`, `#200`, `#201`, `#202`, `#214`) tamamlanmasına bağlıdır.
 
 ---
 
 ## Sonuçları
 
-- Salon düzenleme, ilişkisiz salonun güvenli silinmesi ve taslak etkinlik düzenleme mevcut sistemi bozmadan tek dalda çalışır hâle getirilmiştir.
+- Salon düzenleme, ilişkisiz salonun güvenli silinmesi, taslak etkinlik düzenleme ve `BR-2.7` biletsiz/rezervasyonsuz etkinlik güvenli silme (`POST /events/<id>/delete`) mevcut sistemi bozmadan çalışır hâle getirilmiştir.
 - Doğrulanmamış kalan kontenjan verisinin kullanıcıya kesin bilgi gibi sunulması engellenmiştir.
-- Şema değişikliği (`venues.is_active`), taslak fiziksel silme, yayınlanmış etkinlik düzenleme ve Tickets/Payments uçtan uca rezervasyon/iade bağımlılıkları şeffaf biçimde açık karar olarak kaydedilmiştir.
+- Şema değişikliği (`venues.is_active`), yayınlanmış etkinlik düzenleme ve Tickets/Payments uçtan uca rezervasyon/iade bağımlılıkları şeffaf biçimde açık karar / `BLOCKED` olarak kaydedilmiştir.
