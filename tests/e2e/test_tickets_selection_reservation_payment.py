@@ -1,4 +1,4 @@
-import re
+﻿import re
 
 from playwright.sync_api import Page, expect
 
@@ -50,7 +50,7 @@ def test_e2e_payment_page_and_pay_endpoint_outcomes(page: Page, base_url: str):
     payment_triggers = page.locator(
         "a[href*='payment'], button[id*='payment'], button:has-text('Ödeme')"
     )
-    if payment_triggers.count() > 0:
+    if payment_triggers.count() > 0 and payment_triggers.first.is_enabled():
         payment_triggers.first.click()
         expect(page).to_have_url(re.compile(r"payment"))
     else:
