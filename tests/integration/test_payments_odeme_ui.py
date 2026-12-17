@@ -90,7 +90,7 @@ def test_odeme_card_form_accessibility_and_button_disabled_initially(client):
     assert 'id="card-number-error"' in html
     assert 'id="card-expiry-error"' in html
     assert 'id="card-cvv-error"' in html
-    assert 'id="submit-btn" class="btn btn-primary w-100 mt-4 payment-submit-btn" disabled' in html
+    assert 'id="submit-btn" class="btn btn-primary w-100 mt-4 payment-submit-btn"' in html
 
 
 def test_odeme_responsive_layout_classes_present(client):

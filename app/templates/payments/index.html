@@ -159,7 +159,7 @@
   <div id="alert-container" class="mb-3" aria-live="polite"></div>
 
   <!-- Koltuk Seçilmemiş Uyarısı (eski /payments/ bağlantısı için) -->
-  <div id="no-seats-warning" class="alert alert-warning {% if summary.seats or is_odeme_route %}d-none{% endif %}" role="alert">
+  <div id="no-seats-warning" class="alert alert-warning {% if summary.seats or summary.is_reservation_mode or is_odeme_route %}d-none{% endif %}" role="alert">
     <h2 class="h5 alert-heading">Koltuk Seçilmedi!</h2>
     <p>Ödeme yapabilmek için lütfen önce bir etkinlikten koltuk seçiniz.</p>
     <a href="{{ url_for('tickets.index') }}" class="btn btn-outline-warning">Koltuk Seçimine Git</a>
@@ -199,7 +199,7 @@
   </div>
 
   <!-- Ödeme ve Sipariş Alanı -->
-  <div id="payment-content" class="row g-3 g-md-4 {% if not summary.seats %}d-none{% endif %}">
+  <div id="payment-content" class="row g-3 g-md-4 {% if not summary.seats and not summary.is_reservation_mode %}d-none{% endif %}">
     <!-- Sipariş özeti: mobil ve tablette üstte, masaüstünde sağda -->
     <div class="col-12 col-lg-5 order-1 order-lg-2">
       <aside id="order-summary" class="card payment-card summary-sticky" aria-labelledby="order-summary-heading">
@@ -208,12 +208,26 @@
           <dl class="order-meta">
             <div class="order-meta-item">
               <dt class="order-meta-label">Etkinlik Adı</dt>
-              <dd id="summary-event-title" class="order-meta-value">{{ summary.event_title }}</dd>
+              <dd id="summary-event-title" class="order-meta-value">{{ summary.event_title }} (#{{ summary.event_id }})</dd>
             </div>
             <div class="order-meta-item">
               <dt class="order-meta-label">Tarih / Saat</dt>
               <dd id="summary-event-datetime" class="order-meta-value">{{ summary.event_datetime }}</dd>
             </div>
+            {% if summary.is_reservation_mode %}
+            <div class="order-meta-item">
+              <dt class="order-meta-label">Rezervasyon No</dt>
+              <dd id="summary-reservation-id" class="order-meta-value">#{{ summary.reservation_id }}</dd>
+            </div>
+            <div class="order-meta-item">
+              <dt class="order-meta-label">Bilet Adedi</dt>
+              <dd id="summary-ticket-count" class="order-meta-value">{{ summary.ticket_count }} adet</dd>
+            </div>
+            <div class="order-meta-item">
+              <dt class="order-meta-label">Birim Bilet Fiyatı</dt>
+              <dd id="summary-unit-price" class="order-meta-value">{{ summary.seat_price_display }}</dd>
+            </div>
+            {% else %}
             <div class="order-meta-item">
               <dt class="order-meta-label">Seçilen Koltuklar</dt>
               <dd id="summary-seats-badges" class="order-meta-value seat-badges">
@@ -222,6 +236,7 @@
                 {% endfor %}
               </dd>
             </div>
+            {% endif %}
           </dl>
 
           <ul id="seat-list" class="list-group list-group-flush mb-3">
@@ -293,7 +308,7 @@
 
             <div class="row g-3">
               <div class="col-12 col-sm-6 mb-3 mb-sm-0">
-                <label for="card-expiry" class="form-label fw-medium">Son Kullanma Tarihi</label>
+                <label for="card-expiry" class="form-label fw-medium">Son Kullanma (AA/YY)</label>
                 <span id="card-expiry-hint" class="field-hint">Biçim: AA/YY (ör. 12/26)</span>
                 <input type="text"
                        class="form-control payment-input"
@@ -336,7 +351,7 @@
               </div>
             </div>
 
-            <button type="submit" id="submit-btn" class="btn btn-primary w-100 mt-4 payment-submit-btn" disabled>
+            <button type="submit" id="submit-btn" class="btn btn-primary w-100 mt-4 payment-submit-btn">
               <span id="btn-spinner" class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
               <span id="btn-text">Ödemeyi Tamamla</span>
             </button>
@@ -351,6 +366,8 @@
   const EVENT_ID = {{ summary.event_id | tojson }};
   const SEAT_PRICE = {{ summary.seat_price | tojson }};
   const SERVER_SEATS = {{ summary.seats | tojson }};
+  const HAS_RESERVATION = {{ summary.is_reservation_mode | default(false) | tojson }};
+  const RESERVATION_ID = {{ summary.reservation_id | default(none) | tojson }};
   const IS_ODEME_ROUTE = {{ is_odeme_route | default(false) | tojson }};
   const CURRENT_USER_ID = {{ current_user_id | default(none) | tojson }};
   const PAYMENT_CSRF_TOKEN = {{ payment_csrf_token | default("") | tojson }};
@@ -549,7 +566,10 @@
     document.getElementById("total-amount").textContent = formatTL(totalAmount);
   }
 
-  if (seats.length === 0) {
+  if (HAS_RESERVATION) {
+    noSeatsWarning.classList.add("d-none");
+    paymentContent.classList.remove("d-none");
+  } else if (seats.length === 0) {
     if (IS_ODEME_ROUTE) {
       window.location.replace(SEAT_PAGE_URL);
     } else {
@@ -666,44 +686,7 @@
   }
 
   function updateSubmitButtonState() {
-    const allValid = fields.every((field) => isFieldValid(field));
-    submitBtn.disabled = isSubmitting || seatsUnavailable || seats.length === 0 || !allValid;
-  }
-
-  if (seats.length > 0) {
-    PaymentApi.getSeatsStatus(EVENT_ID, seats)
-      .then((statusData) => {
-        const seatItems = Array.isArray(statusData.seats) ? statusData.seats : [];
-        const soldSeats = seatItems.filter((s) => s.status === "sold").map((s) => s.seat_code);
-        if (soldSeats.length > 0) {
-          seatsUnavailable = true;
-          updateSubmitButtonState();
-          showAlert(
-            "Seçilen koltuklardan bazıları (" + soldSeats.join(", ") + ") satılmış durumda. Lütfen yeni koltuk seçiniz.",
-            "warning"
-          );
-        }
-      })
-      .catch(() => {});
-  }
-
-  const releaseSeatsBtn = document.getElementById("release-seats-btn");
-  if (releaseSeatsBtn) {
-    releaseSeatsBtn.addEventListener("click", async () => {
-      releaseSeatsBtn.disabled = true;
-      try {
-        if (seats.length > 0 && hasSeatLock) {
-          await PaymentApi.unlockSeats(seats, EVENT_ID);
-        }
-      } catch (_) {
-        // Kilitli değilse veya hata oluşsa da koltuk seçimine dönülür
-      } finally {
-        try {
-          localStorage.removeItem(STORAGE_KEY);
-        } catch (_) {}
-        window.location.assign(SEAT_PAGE_URL);
-      }
-    });
+    submitBtn.disabled = isSubmitting;
   }
 
   // Kart numarasını 4'lü gruplar halinde biçimlendir
@@ -785,7 +768,10 @@
       return;
     }
 
-    if (seats.length === 0) {
+    if (HAS_RESERVATION) {
+    noSeatsWarning.classList.add("d-none");
+    paymentContent.classList.remove("d-none");
+  } else if (seats.length === 0) {
       showAlert("Lütfen önce koltuk seçiniz.", "warning");
       return;
     }
