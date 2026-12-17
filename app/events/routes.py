@@ -76,6 +76,17 @@ def index():
         events = all_visible_events
 
     can_create_event = user_role == "organizer" and services.is_approved_organizer(user_id, db)
+    deletable_event_ids = (
+        {
+            event["id"]
+            for event in events
+            if event["status"] == "draft"
+            and event["organizer_id"] == user_id
+            and services.can_safely_delete_event(db, event["id"])
+        }
+        if can_create_event
+        else set()
+    )
 
     return render_template(
         "events/index.html",
@@ -87,6 +98,7 @@ def index():
         search_date=search_date,
         search_categories=search_categories,
         can_create_event=can_create_event,
+        deletable_event_ids=deletable_event_ids,
     )
 
 
@@ -272,6 +284,15 @@ def event_detail(event_id):
             and event["organizer_id"] == user_id
             and services.is_approved_organizer(user_id, get_db())
         )
+        can_delete_event = (
+            event["status"] in ("draft", "published")
+            and user_role == "organizer"
+            and isinstance(user_id, int)
+            and not isinstance(user_id, bool)
+            and event["organizer_id"] == user_id
+            and services.is_approved_organizer(user_id, get_db())
+            and services.can_safely_delete_event(get_db(), event["id"])
+        )
         purchase_state = services.get_event_ticket_purchase_state(get_db(), event)
         purchase_url = None
         if event["status"] == "published":
@@ -293,6 +314,7 @@ def event_detail(event_id):
                 can_cancel_event=can_cancel_event,
                 can_publish_event=can_publish_event,
                 can_edit_event=can_publish_event,
+                can_delete_event=can_delete_event,
                 purchase_state=purchase_state,
             ),
             200,
@@ -420,6 +442,49 @@ def cancel(event_id):
         flash(message, "success")
         return redirect(url_for("events.index"))
     return jsonify({"message": message, "event": event}), 200
+
+
+# BR-2.7: Biletsiz, rezervasyonsuz ve ödeme ilişkisi olmayan etkinliğin güvenli silinmesi.
+@bp.route("/<int:event_id>/delete", methods=["POST"], strict_slashes=False)
+@role_required("organizer")
+def delete_event(event_id):
+    """Yalnızca onaylı etkinlik sahibi, biletsiz/rezervasyonsuz etkinliği silebilir (BR-2.7)."""
+    db = get_db()
+    is_html = _wants_html()
+
+    try:
+        ok, errors = services.delete_event(db, event_id, g.user_id)
+    except services.EventPermissionError as exc:
+        if is_html:
+            flash(str(exc), "error")
+            return redirect(url_for("events.index"))
+        return jsonify({"error": str(exc)}), 403
+
+    if not ok:
+        message = errors[0]
+        if message == "Etkinlik bulunamadı.":
+            status = 404
+        elif "veritabanı hatası" in message.lower():
+            status = 503
+        elif "silinemez" in message.lower() or "durumu değişti" in message.lower():
+            status = 409
+        else:
+            status = 400
+
+        if is_html:
+            flash(message, "error")
+            return redirect(
+                url_for("events.event_detail", event_id=event_id)
+                if services.get_event(db, event_id)
+                else url_for("events.index")
+            )
+        return jsonify({"error": message, "errors": errors}), status
+
+    message = f"Etkinlik başarıyla silindi. (Etkinlik No: {event_id})"
+    if is_html:
+        flash(message, "success")
+        return redirect(url_for("events.index"))
+    return jsonify({"message": message}), 200
 
 
 def _is_current_admin(db, user_id, user_role) -> bool:

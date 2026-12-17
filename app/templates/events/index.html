@@ -91,7 +91,7 @@
                         Detayları Gör
                     </a>
                     {% if event.status == 'draft' and can_create_event and event.organizer_id == current_user_id %}
-                    <div style="display: flex; gap: 8px; align-items: center;">
+                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                         <a href="{{ url_for('events.edit_event', event_id=event.id) }}" class="btn btn-edit-event" style="background-color: #F8FAFC; color: #1E3A8A; border: 1px solid #CBD5E1; text-decoration: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; font-size: 14px;">
                             Düzenle
                         </a>
@@ -100,6 +100,13 @@
                                 Yayınla
                             </button>
                         </form>
+                        {% if event.id in (deletable_event_ids | default([])) %}
+                        <form action="{{ url_for('events.delete_event', event_id=event.id) }}" method="post" style="margin: 0;" onsubmit="return confirm('Bu etkinliği kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.');">
+                            <button type="submit" class="btn btn-delete-event" style="background-color: #FEE2E2; color: #991B1B; border: 1px solid #FECACA; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 14px;">
+                                Sil
+                            </button>
+                        </form>
+                        {% endif %}
                     </div>
                     {% endif %}
                 </div>
