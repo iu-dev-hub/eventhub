@@ -40,14 +40,41 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 
 -- Owner: team-tickets
+-- BR-3.2: Etkinlik bekleme listesi
 CREATE TABLE IF NOT EXISTS waitlist (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     event_id INTEGER NOT NULL,
-    created_at TEXT NOT NULL,
-    UNIQUE (user_id, event_id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, event_id)
+);
+
+-- Owner: team-tickets
+-- BR-3.4: Bekleme listesi teklifleri
+CREATE TABLE IF NOT EXISTS waitlist_offers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    event_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'accepted', 'declined', 'expired')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL,
+    responded_at TEXT,
+    FOREIGN KEY (user_id) REFERENCES users(id),
     FOREIGN KEY (event_id) REFERENCES events(id)
 );
+
+-- Owner: team-tickets
+CREATE INDEX IF NOT EXISTS idx_waitlist_event_queue
+ON waitlist (event_id, created_at, id);
+
+CREATE INDEX IF NOT EXISTS idx_waitlist_offers_event_status
+ON waitlist_offers (event_id, status);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_waitlist_offers_pending_user
+ON waitlist_offers (event_id, user_id)
+WHERE status = 'pending';
+
 -- Owner: team-accounts
 -- NOT: Eskiden burada DROP TABLE IF EXISTS users vardı. events.organizer_id -> users.id
 -- FK'si eklendiği için (PRAGMA foreign_keys = ON) init-db tekrar çalıştığında events
@@ -117,7 +144,6 @@ CREATE TABLE IF NOT EXISTS seats (
     status       TEXT    NOT NULL DEFAULT 'available'
                  CHECK (status IN ('available', 'locked', 'sold')),
     locked_until TEXT,
-    locked_by    INTEGER REFERENCES users(id),
     UNIQUE (event_id, seat_code)
 );
 
