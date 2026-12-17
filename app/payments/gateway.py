@@ -1,4 +1,4 @@
-"""Ödeme sağlayıcısı (Payment Gateway) adaptörü ve simülatörü (TG-148).
+"""Ödeme sağlayıcısı (Payment Gateway) adaptörü ve simülatörü (TG-148, #334).
 
 Gerçek ödeme altyapısı (Iyzico, Stripe vb.) entegrasyonu için Provider / Adapter
 tasarım deseni sunar.
@@ -15,6 +15,16 @@ class PaymentGateway(ABC):
     def charge(self, card_number: str, amount: float, currency: str = "TRY") -> dict:
         """Ödeme işlemini gerçekleştirir ve sağlayıcı sonucunu döner."""
         pass
+
+    def refund(
+        self,
+        transaction_id: str,
+        amount: float,
+        currency: str = "TRY",
+        idempotency_key: str | None = None,
+    ) -> dict:
+        """İade işlemini gerçekleştirir ve sağlayıcı sonucunu döner."""
+        raise NotImplementedError("Bu ödeme sağlayıcısı iade işlemini desteklemiyor.")
 
 
 class SimulatedPaymentGateway(PaymentGateway):
@@ -55,6 +65,45 @@ class SimulatedPaymentGateway(PaymentGateway):
             "error_code": "DECLINED",
             "message": "Geçersiz kart",
             "transaction_id": None,
+        }
+
+    def refund(
+        self,
+        transaction_id: str,
+        amount: float,
+        currency: str = "TRY",
+        idempotency_key: str | None = None,
+    ) -> dict:
+        """Simüle edilmiş güvenli iade işlemi (BR-4.4, BR-4.5)."""
+        if amount < 0:
+            return {
+                "success": False,
+                "retryable": False,
+                "error_code": "INVALID_AMOUNT",
+                "message": "İade tutarı negatif olamaz.",
+                "refund_id": None,
+            }
+
+        if not transaction_id:
+            return {
+                "success": False,
+                "retryable": False,
+                "error_code": "INVALID_TRANSACTION",
+                "message": "İade için geçerli işlem referansı bulunamadı.",
+                "refund_id": None,
+            }
+
+        refund_id = f"RFD-{uuid.uuid4().hex[:10].upper()}"
+        return {
+            "success": True,
+            "retryable": False,
+            "error_code": None,
+            "message": "İade başarılı",
+            "refund_id": refund_id,
+            "transaction_id": transaction_id,
+            "amount": round(float(amount), 2),
+            "currency": currency,
+            "idempotency_key": idempotency_key,
         }
 
 
