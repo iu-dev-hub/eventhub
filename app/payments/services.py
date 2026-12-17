@@ -183,14 +183,117 @@ def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
         raise
 
 
-def _decide_payment(db, card_number, seats, event_id):
+EARLY_BIRD_DAYS = 14
+EARLY_BIRD_DISCOUNT_RATE = 0.20
+STUDENT_DISCOUNT_RATE = 0.25
+
+
+def _to_utc_dt(value):
+    """ISO metni veya datetime nesnesini UTC datetime'a cevirir."""
+    from datetime import timezone
+
+    if isinstance(value, str):
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    else:
+        parsed = value
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def calculate_dynamic_price(
+    db,
+    event_id,
+    seat_count,
+    user_id=None,
+    now=None,
+    fallback_amount=None,
+):
+    """BR-4.1 ve BR-4.2: Sunucu tarafinda gercek fiyat ve indirim hesabi yapar.
+
+    - BR-4.1: Etkinlige >= 14 gun (336 saat) varsa %20 erken kayit indirimi
+    - BR-4.2: Kullanici dogrulanmis ogrenci (is_student=1) ise %25 ogrenci indirimi
+    """
+    from datetime import timezone
+
+    qty = max(0, int(seat_count or 0))
+    now_dt = _to_utc_dt(now or datetime.now(timezone.utc))
+
+    event_row = db.execute(
+        "SELECT price, start_time FROM events WHERE id = ?",
+        (event_id,),
+    ).fetchone()
+
+    if event_row is not None and event_row["price"] is not None:
+        unit_price = float(event_row["price"])
+        subtotal = round(unit_price * qty, 2)
+        start_time = event_row["start_time"]
+    else:
+        subtotal = round(float(fallback_amount or 0.0), 2)
+        unit_price = round(subtotal / qty, 2) if qty > 0 else subtotal
+        start_time = None
+
+    early_bird_applied = False
+    if start_time:
+        hours_left = (_to_utc_dt(start_time) - now_dt).total_seconds() / 3600.0
+        if hours_left >= EARLY_BIRD_DAYS * 24:
+            early_bird_applied = True
+
+    student_applied = False
+    if user_id is not None:
+        user_row = db.execute(
+            "SELECT is_student FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if user_row is not None and bool(user_row["is_student"]):
+            student_applied = True
+
+    early_bird_discount = (
+        round(subtotal * EARLY_BIRD_DISCOUNT_RATE, 2) if early_bird_applied else 0.0
+    )
+    student_discount = (
+        round(subtotal * STUDENT_DISCOUNT_RATE, 2) if student_applied else 0.0
+    )
+    discount_amount = round(min(subtotal, early_bird_discount + student_discount), 2)
+    total_amount = round(max(0.0, subtotal - discount_amount), 2)
+
+    return {
+        "unit_price": unit_price,
+        "quantity": qty,
+        "subtotal": subtotal,
+        "early_bird_applied": early_bird_applied,
+        "early_bird_discount": early_bird_discount,
+        "student_applied": student_applied,
+        "student_discount": student_discount,
+        "discount_amount": discount_amount,
+        "total_amount": total_amount,
+    }
+
+
+def _decide_payment(
+    db,
+    card_number,
+    seats,
+    event_id,
+    user_id=None,
+    now=None,
+    fallback_amount=None,
+):
     """Ödeme kurallarını uygular, (success, message) döner.
 
-    Harici ödeme sağlayıcı gateway adaptörünü kullanarak işlemi onaylar ve
-    başarılıysa koltukları "sold" yapar. Commit işini çağıran yapar.
+    BR-4.1/BR-4.2: Sabit amount=100 yerine etkinliğin gerçek birim fiyatı × adet
+    ve hak edilen indirimler sunucu tarafında hesaplanarak gateway'e gönderilir.
     """
+    pricing = calculate_dynamic_price(
+        db,
+        event_id=event_id,
+        seat_count=len(seats),
+        user_id=user_id,
+        now=now,
+        fallback_amount=fallback_amount,
+    )
     gateway = get_payment_gateway()
-    charge_result = gateway.charge(card_number, amount=100)
+    charge_result = gateway.charge(card_number, amount=pricing["total_amount"])
     if not charge_result["success"]:
         return False, charge_result["message"]
 
@@ -220,7 +323,6 @@ def _decide_payment(db, card_number, seats, event_id):
             (event_id, code),
         )
     return True, charge_result["message"]
-
 
 _FAILED_ATTEMPTS = {}
 MAX_FAILED_ATTEMPTS = 5
@@ -335,14 +437,31 @@ def process_payment(
                 }
 
         _release_expired(db, now)
-        success, message = _decide_payment(db, card_number, seats, event_id)
+        pricing = calculate_dynamic_price(
+            db,
+            event_id=event_id,
+            seat_count=len(seats),
+            user_id=user_id,
+            now=now,
+            fallback_amount=amount,
+        )
+        charged_amount = pricing["total_amount"]
+        success, message = _decide_payment(
+            db,
+            card_number,
+            seats,
+            event_id,
+            user_id=user_id,
+            now=now,
+            fallback_amount=amount,
+        )
 
         # Kartın tamamını saklamayız; yalnızca son 4 hane
         last4 = card_number[-4:] if card_number.isdigit() else None
         cursor = db.execute(
             "INSERT INTO payments (amount, card_last4, success, message, seats, "
             "created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (amount, last4, int(success), message, json.dumps(seats), _iso(now)),
+            (charged_amount, last4, int(success), message, json.dumps(seats), _iso(now)),
         )
         payment_id = cursor.lastrowid
 
