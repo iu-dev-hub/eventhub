@@ -1,4 +1,4 @@
-import pytest
+﻿import pytest
 
 from app import create_app
 from app.core.db import init_db
@@ -19,9 +19,7 @@ def test_tickets_page_renders_single_h1_and_waitlist_controls(client):
 
     assert html.count("<h1") == 1
     assert "Bekleme Listesine Katıl" in html
-    assert (
-        "Kontenjan dolu. Yeni bilet satışı durdurulmuştur; bekleme listesine katılabilirsiniz."
-    ) in html
+    assert "Kontenjan dolu olduğu için bekleme listesine katılabilirsiniz." in html
 
 
 def test_waitlist_endpoint_response_when_available(client):
