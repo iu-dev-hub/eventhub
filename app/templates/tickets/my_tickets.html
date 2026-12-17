@@ -7,14 +7,14 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h1 class="h3 mb-1" id="my-tickets-title">Biletlerim</h1>
-            <p class="text-muted mb-0">Aldığınız ve ayırdığınız tüm biletler.</p>
+            <p class="text-muted mb-0">Ald???n?z ve ay?rd???n?z t?m biletler.</p>
             <p class="small text-primary mt-1 mb-0" id="ticket-quota-summary">
-                Bilet hakkı: <strong id="total-active-tickets">0</strong> / 4
+                Bilet hakk?: <strong id="total-active-tickets">0</strong> / 4
             </p>
         </div>
         <div class="d-flex gap-2">
-            <a href="/payments/" class="btn btn-primary" id="go-to-payments-link">Ödeme Ekranı</a>
-            <a href="/" class="btn btn-outline-secondary">← Etkinliklere Dön</a>
+            <a href="/payments/" class="btn btn-primary" id="go-to-payments-link">?deme Ekran?</a>
+            <a href="/" class="btn btn-outline-secondary">? Etkinliklere D?n</a>
         </div>
     </div>
 
@@ -24,9 +24,9 @@
             <div class="mb-3">
                 <i class="bi bi-ticket-perforated text-muted" style="font-size: 3rem;"></i>
             </div>
-            <h4 class="h5 text-dark" id="no-tickets-message">Henüz kayıtlı biletiniz bulunmuyor</h4>
-            <p class="text-muted">Etkinliklere göz atarak kalan kontenjan dahilinde en fazla 4 bilet ayırabilirsiniz.</p>
-            <a href="/" class="btn btn-primary mt-2">Etkinlikleri Keşfet</a>
+            <h4 class="h5 text-dark" id="no-tickets-message">Hen?z kay?tl? biletiniz bulunmuyor</h4>
+            <p class="text-muted">Etkinliklere g?z atarak kalan kontenjan dahilinde en fazla 4 bilet ay?rabilirsiniz.</p>
+            <a href="/" class="btn btn-primary mt-2">Etkinlikleri Ke?fet</a>
         </div>
     </div>
     {% endif %}
@@ -51,14 +51,14 @@
                         {% elif t_status == 'cancelled' %}
                         <span class="badge bg-danger status-badge">İptal Edildi</span>
                         {% elif t_status == 'reserved' %}
-                        <span class="badge bg-warning text-dark status-badge">Ödeme Bekleniyor</span>
+                        <span class="badge bg-warning text-dark status-badge">?deme Bekleniyor</span>
                         {% else %}
                         <span class="badge bg-warning text-dark status-badge">{{ t_status }}</span>
                         {% endif %}
                     </div>
 
                     <h5 class="card-title text-dark mb-2 ticket-event-title">
-                        {{ ticket.event_title or 'Etkinlik Adı' }}
+                        {{ ticket.event_title or 'Etkinlik Ad?' }}
                     </h5>
 
                     <div class="d-flex justify-content-between align-items-center bg-light border rounded p-2 mb-3">
@@ -75,7 +75,7 @@
                     </div>
                     {% elif t_status == 'verified' %}
                     <div class="alert alert-info py-2 px-3 small mb-3 entry-status-message" role="status">
-                        Biletiniz giriş için doğrulanmıştır.
+                        Biletiniz giri? i?in do?rulanm??t?r.
                     </div>
                     {% elif t_status in ['confirmed', 'paid'] %}
                     <div class="alert alert-success py-2 px-3 small mb-3 entry-status-message" role="status">
@@ -83,7 +83,7 @@
                     </div>
                     {% elif t_status == 'reserved' %}
                     <div class="alert alert-warning py-2 px-3 small mb-3 entry-status-message" role="status">
-                        Rezervasyonunuz ödeme bekliyor. Süre dolmadan ödeme adımına geçebilirsiniz.
+                        Rezervasyonunuz ?deme bekliyor. S?re dolmadan ?deme ad?m?na ge?ebilirsiniz.
                     </div>
                     {% else %}
                     <div class="alert alert-warning py-2 px-3 small mb-3 entry-status-message" role="status">
@@ -116,28 +116,27 @@
                     </ul>
                 </div>
                 <div class="card-footer bg-transparent border-top-0 d-flex justify-content-between align-items-center">
-                    <small class="text-muted">Kayıt: {{ ticket.created_at }}</small>
+                    <small class="text-muted">Kay?t: {{ ticket.created_at }}</small>
                     {% if t_status == 'reserved' %}
                     <a href="/payments/?ticketCode={{ t_code }}" class="btn btn-sm btn-warning text-dark fw-semibold">
-                        Ödemeye Geç
+                        ?demeye Ge?
                     </a>
                     {% else %}
-                    <span class="badge bg-light text-dark border">Giriş QR Kodu Hazır</span>
+                    <span class="badge bg-light text-dark border">Giri? QR Kodu Haz?r</span>
                     {% endif %}
                 </div>
             </div>
         </div>
         {% endfor %}
     </div>
- 
 
     <section class="card mt-5 shadow-sm border-0" id="organizer-checkin-section" aria-labelledby="organizer-checkin-heading">
         <div class="card-body p-4">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
                 <div>
-                    <h2 class="h4 mb-1" id="organizer-checkin-heading">Organizatör QR Okutma ve Giriş Takibi</h2>
+                    <h2 class="h4 mb-1" id="organizer-checkin-heading">Organizat?r QR Okutma ve Giri? Takibi</h2>
                     <p class="text-muted small mb-0">
-                        Bilet QR kodunu okutarak geçerli/geçersiz biletleri kontrol edin ve giriş yapan katılımcıları takip edin.
+                        Bilet QR kodunu okutarak ge?erli/ge?ersiz biletleri kontrol edin ve giri? yapan kat?l?mc?lar? takip edin.
                     </p>
                 </div>
                 <span class="badge bg-dark" id="checked-in-count-badge">Giriş Yapan: 1</span>
@@ -150,7 +149,7 @@
                         type="text"
                         id="organizer-qr-input"
                         class="form-control"
-                        placeholder="Örn: QR-101 veya TKT-00001"
+                        placeholder="?rn: QR-101 veya TKT-00001"
                         autocomplete="off"
                     >
                 </div>
@@ -167,16 +166,16 @@
                 <table class="table table-bordered table-sm align-middle mb-0" id="organizer-attendance-table">
                     <thead class="table-light">
                         <tr>
-                            <th>Katılımcı</th>
+                            <th>Kat?l?mc?</th>
                             <th>QR / Bilet Kodu</th>
                             <th>Etkinlik</th>
-                            <th>Giriş Durumu</th>
-                            <th>Giriş Saati</th>
+                            <th>Giri? Durumu</th>
+                            <th>Giri? Saati</th>
                         </tr>
                     </thead>
                     <tbody id="organizer-attendance-body">
                         <tr data-qr="QR-101" data-entry-state="unused">
-                            <td>Can Yılmaz</td>
+                            <td>Can Y?lmaz</td>
                             <td><code>QR-101</code></td>
                             <td>Yazılım Semineri</td>
                             <td><span class="badge bg-success entry-state-badge">Henüz Kullanılmadı</span></td>
@@ -241,7 +240,7 @@
             const statusBadge = card.querySelector(".status-badge");
             if (statusBadge) {
                 statusBadge.className = "badge bg-secondary status-badge";
-                statusBadge.textContent = "Daha ?nce Kullan?ld?";
+                statusBadge.textContent = "Daha Önce Kullanıldı";
             }
             const entryMsg = card.querySelector(".entry-status-message");
             if (entryMsg) {
