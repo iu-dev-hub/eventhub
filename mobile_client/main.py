@@ -29,13 +29,10 @@ from mobile_client.core.routes import (
 )
 from mobile_client.core.theme import DEFAULT_THEME
 from mobile_client.models.event import Event
-from mobile_client.services.api_client import BackendApiClient
-from mobile_client.services.auth_service import AuthResult, AuthService
-from mobile_client.services.checkout_service import CheckoutResult, CheckoutService
-from mobile_client.services.event_service import EventService
 from mobile_client.models.ticket import Ticket
 from mobile_client.services.auth_service import AuthResult, AuthService
 from mobile_client.services.checkout_service import CheckoutResult, CheckoutService
+from mobile_client.services.event_service import EventService
 from mobile_client.services.my_tickets_service import CancelTicketResult, MyTicketsService
 from mobile_client.services.participation_service import (
     ParticipationService,
@@ -195,6 +192,7 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
     checkout_service = CheckoutService(participation_service=participation_service)
     my_tickets_service = MyTicketsService()
     venue_service = VenueService()
+    event_service = EventService()
     state = {
         "prefill_email": "",
         "prefs": None,
