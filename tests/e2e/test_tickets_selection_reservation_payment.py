@@ -42,7 +42,7 @@ def test_e2e_payment_page_and_pay_endpoint_outcomes(organizer_page: Page, base_u
 
     page.goto(f"{base_url}/tickets/?event_id=0")
     expect(page.locator("#event-id-alert")).to_be_visible()
-    expect(page.locator("#event-id-alert")).to_contain_text("eventId")
+    expect(page.locator("#event-id-alert")).to_contain_text("Geçerli bir etkinlik seçilmediği")
 
     payment_triggers = page.locator(
         "a[href*='payment'], button[id*='payment'], button:has-text('Ödeme')"
