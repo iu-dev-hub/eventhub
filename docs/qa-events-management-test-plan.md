@@ -1,11 +1,11 @@
 # Team Events — Manuel Test Senaryoları, Hata Raporu Şablonu ve BR İzlenebilirlik Planı
 
-- **Tarih:** 2026-12-15
-- **Dal:** `feat/events-complete-management-integration`
+- **Tarih:** 2026-12-17
+- **Dal:** `fix/events-final-br-acceptance-readiness`
 - **Modül:** `team-events` (`app/events/`, `app/templates/events/`)
 - **Rol Ayrımı:**
   - **Geliştirici sorumluluğu:** `app/events/` servis/rota geliştirmeleri ve unit/integration otomatik testleri.
-  - **Testçi (QA) sorumluluğu:** Bağımsız manuel doğrulama (`EVT-TC-001`–`EVT-TC-032`), sınır değer/karar tablosu/durum geçişi kontrolü, hata kaydı oluşturma, Playwright E2E doğrulaması ve `BLOCKED` entegrasyon bağımlılıklarının takibi.
+  - **Testçi (QA) sorumluluğu:** Bağımsız manuel doğrulama (`EVT-TC-001`–`EVT-TC-038`), sınır değer/karar tablosu/durum geçişi kontrolü, hata kaydı oluşturma, Playwright E2E doğrulaması ve `BLOCKED` entegrasyon bağımlılıklarının takibi.
 - **Durum Kuralı:** Testçi tarafından tarayıcıda bizzat çalıştırılmamış manuel senaryolar **`NOT RUN`**, Tickets/Payments bağımlılığı nedeniyle çalıştırılamayan senaryolar **`BLOCKED`** olarak işaretlenmiştir; çalıştırılmayan hiçbir senaryo `PASS` gösterilmemiştir.
 
 ---
@@ -27,7 +27,7 @@
 
 ---
 
-## 2. Manuel Test Senaryoları (`EVT-TC-001` – `EVT-TC-032`)
+## 2. Manuel Test Senaryoları (`EVT-TC-001` – `EVT-TC-038`)
 
 ### 2.1 Salon Oluşturma ve Düzenleme (`BR-2.1`, `BR-2.3` — BVA & Negatif Test)
 
@@ -80,11 +80,22 @@
 | `EVT-TC-025` | `BR-3.3` | Satış açık (`>= 60 dk`) yayınlanmış etkinlikte Bilet Al bağlantısı | Anonim / `U-PART`, `E-PUB` | `/events/<E-PUB>` aç → `Bilet Al` linkini incele | `E-PUB` (`start >= now+60m`) | `href="/tickets/?event_id=<id>"` görünür; kesin olmayan `Kalan Kontenjan` gösterilmez; toplam kapasite görünür | — | `NOT RUN` | — |
 | `EVT-TC-026` | `BR-3.3` | Başlangıca `< 60 dk` kala Bilet Al gizlenir | `U-PART`, `start = now+30m` yayınlanmış etkinlik | `/events/<id>` aç | `start = now+30m` | `Bilet Al` gizli; `"Bilet satışı etkinlik başlangıcından 1 saat önce kapanmıştır."` görünür | — | `NOT RUN` | — |
 | `EVT-TC-027` | `BR-2.7` | Taslak ve iptal etkinlikte Bilet Al gizlenir | `U-ORG-OK`, `E-DRAFT`, `E-CAN` | `/events/<E-DRAFT>` ve `/events/<E-CAN>` aç | `E-DRAFT`, `E-CAN` | `Bilet Al` ve `/tickets/?event_id=` bağlantısı yok | — | `NOT RUN` | — |
-| `EVT-TC-028` | `BR-3.1`, `BR-3.2` | Tickets sayfasında gerçek etkinliğin yüklenmesi ve 2 bilet sınırı | Tickets `index()` DB yüklemesi tamamlanmış olmalı | `Bilet Al` tıkla → `/tickets/?event_id=<id>` incele | `E-PUB` | Gerçek etkinlik başlığı/tarihi/salonu ve en fazla 2 bilet kuralı görünür | `app/tickets/routes.py:12` `event=None` döndürüyor ve limit hâlâ `4` | **`BLOCKED`** | Tickets bağımlılığı |
-| `EVT-TC-029` | `BR-3.5` | Tickets üzerinden gerçek sunucu rezervasyonu ve Payments'a geçiş | Tickets `POST /tickets/purchase` UI bağlantısı + koltuksuz Payments akışı | Bilet adedi seç → rezerve et → ödemeye geç | 1–2 bilet | SQLite'da gerçek `reserved` kaydı oluşur ve Payments ödeme sonrası `paid` olur | Tickets UI yalnız `localStorage` kullanıyor; Payments koltuk bekliyor | **`BLOCKED`** | Tickets/Payments bağımlılığı |
-| `EVT-TC-030` | `BR-3.2` | Kalan kontenjan BVA (`10→0`, `10→9`, `10→10`, dolu engel, iptal sonrası açılma) | Tickets/Payments birleşik kontenjan servisi | Bilet al/iptal et → kalan kontenjanı doğrula | Kapasite `10` | `10 → 1 → 0` doğru hesaplanır; doluysa satış engellenir | `get_remaining_capacity` süresi dolmuş `reserved` / `used` bilet ve `reservations` tablosunu eksik sayıyor | **`BLOCKED`** | Tickets/Payments bağımlılığı |
-| `EVT-TC-031` | `BR-3.5`, `BR-3.6` | Süresi dolmuş rezervasyon serbest kalır; `used` bilet kapasiteden düşmez | Tickets birleşik kontenjan düzeltmesi | 15 dk geçmiş `reserved` ve QR okutulmuş `used` biletle kontenjanı kontrol et | `reserved` (>15 dk), `used` | Süresi dolan serbest kalır; `used` dolu sayılmaya devam eder | `get_remaining_capacity` bu iki durumu hatalı işliyor | **`BLOCKED`** | Tickets bağımlılığı |
-| `EVT-TC-032` | `BR-4.5` | Etkinlik iptali sonrası bilet durumu güncelleme ve tam iade | Tickets/Payments iptal-iade entegrasyonu | `E-PUB` iptal et → bilet/ödeme iade durumunu kontrol et | `paid` biletli etkinlik | Events `cancelled` yapar; Payments tam iade uygular | İade/bilet güncelleme entegrasyonu Tickets/Payments tarafında tamamlanmadı | **`BLOCKED`** | Tickets/Payments bağımlılığı |
+| `EVT-TC-028` | `BR-3.1`, `BR-3.2` | Tickets sayfasında gerçek etkinliğin yüklenmesi ve bilet sınırı kontrolü | Tickets `index()` DB yüklemesi tamamlanmış olmalı | `Bilet Al` tıkla → `/tickets/?event_id=<id>` incele | `E-PUB` | Gerçek etkinlik başlığı/tarihi/salonu yüklenir ve PO ile kesinleşen bilet sınırı uygulanır | `app/tickets/routes.py:12` `event=None` döndürüyor (bkz. Discussion #204); `BR-3.1` 2 vs. 4 bilet sınırı dokümantasyon uyuşmazlığı açık | **`BLOCKED`** | Tickets bağımlılığı (Discussion #204) |
+| `EVT-TC-029` | `BR-3.5` | Tickets üzerinden gerçek sunucu rezervasyonu ve Payments'a geçiş | Tickets `POST /tickets/purchase` UI bağlantısı + koltuksuz Payments akışı | Bilet adedi seç → rezerve et → ödemeye geç | 1–2 bilet | SQLite'da gerçek `reserved` kaydı oluşur ve Payments ödeme sonrası `paid` olur | Tickets UI yalnız `localStorage` kullanıyor; Payments koltuksuz akış açık PR `#214` / Discussion `#205` aşamasında | **`BLOCKED`** | Tickets/Payments bağımlılığı (`#200`, `#201`, `#202`, `#214`) |
+| `EVT-TC-030` | `BR-3.2` | Kalan kontenjan BVA (`10→0`, `10→9`, `10→10`, dolu engel, iptal sonrası açılma) | Tickets/Payments birleşik kontenjan servisi | Bilet al/iptal et → kalan kontenjanı doğrula | Kapasite `10` | `10 → 1 → 0` doğru hesaplanır; doluysa satış engellenir | `get_remaining_capacity` süresi dolmuş `reserved` / `used` bilet ve `reservations` tablosunu eksik sayıyor | **`BLOCKED`** | Tickets/Payments bağımlılığı (Discussion #204) |
+| `EVT-TC-031` | `BR-3.5`, `BR-3.6` | Süresi dolmuş rezervasyon serbest kalır; `used` bilet kapasiteden düşmez | Tickets birleşik kontenjan düzeltmesi | 15 dk geçmiş `reserved` ve QR okutulmuş `used` biletle kontenjanı kontrol et | `reserved` (>15 dk), `used` | Süresi dolan serbest kalır; `used` dolu sayılmaya devam eder | `get_remaining_capacity` bu iki durumu hatalı işliyor | **`BLOCKED`** | Tickets bağımlılığı (Discussion #204) |
+| `EVT-TC-032` | `BR-4.5` | Etkinlik iptali sonrası bilet durumu güncelleme ve tam iade | Tickets/Payments iptal-iade entegrasyonu | `E-PUB` iptal et → bilet/ödeme iade durumunu kontrol et | `paid` biletli etkinlik | Events `cancelled` yapar; Payments tam iade uygular | İade/bilet güncelleme entegrasyonu Tickets/Payments tarafında tamamlanmadı (Discussion #205) | **`BLOCKED`** | Tickets/Payments bağımlılığı (`#138`, `#205`) |
+
+### 2.6 Güvenli Etkinlik Silme (`BR-2.7` — Durum Geçişi, Negatif & Veri Bütünlüğü)
+
+| Test ID | İş Kuralı | Amaç | Ön Koşullar | Adımlar | Test Verileri | Beklenen Sonuç | Gerçekleşen Sonuç | Test Durumu | Hata Kaydı |
+|---|---|---|---|---|---|---|---|---|---|
+| `EVT-TC-033` | `BR-2.7` | Onaylı sahip biletsiz taslak etkinliği onay penceresiyle siler | `U-ORG-OK` girişli, `E-DRAFT` (biletsiz) | `/events/<E-DRAFT>` → `Etkinliği Sil` → önce İptal, sonra Tamam seç | `E-DRAFT` | İptal'de kayıt korunur; Tamam'da `302` → `/events/`, `"Etkinlik başarıyla silindi."` flash, kayıt DB'den kalkar | — | `NOT RUN` | — |
+| `EVT-TC-034` | `BR-2.7` | Onaylı sahip biletsiz ve rezervasyonsuz yayınlanmış etkinliği silebilir | `U-ORG-OK` girişli, biletsiz `published` etkinlik | `/events/<id>` → `Etkinliği Sil` → Tamam seç | Biletsiz `published` | Etkinlik silinir, salon ve diğer etkinlikler korunur | — | `NOT RUN` | — |
+| `EVT-TC-035` | `BR-2.7` | Biletli veya rezervasyonlu/ödemeli etkinlik silinemez; iptal edilebilir | `U-ORG-OK`, `E-PUB` + bağlı `paid` bilet veya `reservations`/`payments` kaydı | Detayı aç (`Etkinliği Sil` gizli olduğunu gör) + doğrudan `POST /events/<id>/delete` dene + `POST /cancel` dene | Biletli/ödemeli `E-PUB` | Silme `409 Conflict` ile reddedilir, bilet/rezervasyon/ödeme korunur; `Etkinliği İptal Et` ile iptal edilebilir | — | `NOT RUN` | — |
+| `EVT-TC-036` | `BR-2.7` | İptal edilmiş (`cancelled`) etkinlik silinemez | `U-ORG-OK`, `E-CAN` | Detayı aç + doğrudan `POST /events/<E-CAN>/delete` dene | `E-CAN` | `Etkinliği Sil` gizli; `POST` `409 Conflict` ile reddedilir, geçmiş kayıt korunur | — | `NOT RUN` | — |
+| `EVT-TC-037` | `BR-1.5`, `BR-2.7` | Başka organizatör, onaysız organizatör, katılımcı, admin ve anonim silemez | `U-ORG-2`, `U-ORG-NO`, `U-PART`, `U-ADMIN`, anonim | `POST /events/<E-DRAFT>/delete` dene | `E-DRAFT` | Anonim `401`, diğer yetkisiz roller `403` / hata flash; etkinlik silinmez | — | `NOT RUN` | — |
+| `EVT-TC-038` | `BR-2.7` | `GET /events/<id>/delete` engellenir ve DB hatasında rollback yapılır | `U-ORG-OK`, `E-DRAFT` | Tarayıcıdan doğrudan `GET /events/<E-DRAFT>/delete` aç | `E-DRAFT` | HTTP `405 Method Not Allowed`, etkinlik veritabanında korunur | — | `NOT RUN` | — |
 
 ---
 
@@ -122,7 +133,7 @@
 | **BR-2.4** (Aynı salonda zaman çakışması — kendi ID hariç) | `EVT-TC-019` | BVA, Decision Table | `tests/unit/test_events_draft_edit.py`, `tests/integration/test_events_draft_edit.py`, `tests/integration/test_publish_event.py`, `tests/e2e/test_events_lifecycle_and_search.py` | `NOT RUN` | PASS | — |
 | **BR-2.5** (En az 60 dk önceden yayınlama) | `EVT-TC-020` | BVA (59/60/61 dk, sabit saat) | `tests/unit/test_events_publish_lead_time.py`, `tests/e2e/test_events_lifecycle_and_search.py` | `NOT RUN` | PASS | — |
 | **BR-2.6** (Türkçe uyumlu arama & filtreleme) | Mevcut regresyon | Equivalence, Regression, E2E | `tests/unit/test_events_search.py`, `tests/integration/test_events_search.py`, `tests/e2e/test_events_lifecycle_and_search.py` | — | PASS | — |
-| **BR-2.7** (Etkinlik iptali, silme yasağı, kayıt koruma) | `EVT-TC-017`, `022`, `023`, `024`, `027` | State Transition, Negative, Regression | `tests/unit/test_event_cancellation.py`, `tests/integration/test_event_cancel_route.py`, `tests/integration/test_events_venues_ui.py`, `tests/e2e/test_events_lifecycle_and_search.py` | `NOT RUN` | PASS | İlişkisiz taslak silme (PO/SM) |
+| **BR-2.7** (Etkinlik güvenli silme, iptal, bilet/ödeme koruma) | `EVT-TC-017`, `022`, `023`, `024`, `027`, `033`–`038` | State Transition, Negative, Regression, E2E | `tests/unit/test_event_deletion.py`, `tests/integration/test_event_delete_route.py`, `tests/unit/test_event_cancellation.py`, `tests/integration/test_event_cancel_route.py`, `tests/e2e/test_events_lifecycle_and_search.py` | `NOT RUN` (yeni silme) | PASS | İade `BR-4.5` (`BLOCKED — Tickets/Payments`) |
 | **BR-3.3** (1 saat kala satış kapanışı — Events tarafı) | `EVT-TC-025`, `026` | BVA (59/60/61 dk, sabit saat), Integration | `tests/integration/test_events_ticket_purchase_integration.py` | `NOT RUN` | PASS (Events) | Tickets `index()` sunucu yüklemesi |
 | **BR-3.1, BR-3.2, BR-3.5, BR-4.5** (Tam satın alma, kontenjan, iade) | `EVT-TC-028`–`032` | Integration, E2E | `tests/integration/test_events_tickets_payments_contract.py` (salt okunur sözleşme) | **`BLOCKED`** | **BLOCKED** | Team Tickets & Team Payments |
 
@@ -132,7 +143,27 @@
 
 Aşağıdaki 5 manuel/uçtan uca senaryo Events tarafındaki eksiklikten değil, **Team Tickets ve Team Payments bağımlılıklarından** dolayı `BLOCKED` durumundadır:
 
-1. **`EVT-TC-028` (`BR-3.1` / `BR-3.2`):** `app/tickets/routes.py:12` `index()` fonksiyonu `event_id` okumayıp `event=None` döndürüyor ve `MAX_TICKETS_PER_USER_PER_EVENT = 4` (2 olmalı).
-2. **`EVT-TC-029` (`BR-3.5`):** Tickets arayüzündeki `#buy-ticket-btn` gerçek `POST /tickets/purchase` rezervasyonunu tetiklemiyor; Payments koltuk listesi bekliyor.
-3. **`EVT-TC-030` & `EVT-TC-031` (`BR-3.2`, `BR-3.5`, `BR-3.6`):** `app/tickets/services.py` içindeki `get_remaining_capacity()` süresi dolmuş `reserved` kayıtları filtrelemiyor, `'used'` biletleri aktif saymıyor ve Payments `reservations` tablosunu içermiyor.
-4. **`EVT-TC-032` (`BR-4.5`):** Etkinlik iptali sonrası bilet durumlarının güncellenmesi ve otomatik tam iade süreci Tickets/Payments sorumluluğundadır.
+1. **`EVT-TC-028` (`BR-3.1` / `BR-3.2`):** `app/tickets/routes.py:12` `index()` fonksiyonu `event_id` okumayıp `event=None` döndürüyor (Discussion #204). *(Not: `docs/business-rules.md` `BR-3.1` 2 bilet yazarken Tickets eğitmen dokümanına dayalı 4 bilet sınırı uygulamaktadır; PO/müşteri netleştirmesi beklenmektedir.)*
+2. **`EVT-TC-029` (`BR-3.5`):** Tickets arayüzündeki `#buy-ticket-btn` gerçek `POST /tickets/purchase` rezervasyonunu tetiklemiyor; Payments koltuksuz ödeme akışı açık PR `#214` / Discussion `#205` aşamasında.
+3. **`EVT-TC-030` & `EVT-TC-031` (`BR-3.2`, `BR-3.5`, `BR-3.6`):** `app/tickets/services.py` içindeki `get_remaining_capacity()` süresi dolmuş `reserved` kayıtları filtrelemiyor, `'used'` biletleri aktif saymıyor ve Payments `reservations` tablosunu içermiyor (Discussion #204).
+4. **`EVT-TC-032` (`BR-4.5`):** Etkinlik iptali sonrası bilet durumlarının güncellenmesi ve otomatik tam iade süreci Tickets/Payments sorumluluğundadır (Discussion #205, açık PR `#138`, `#200`, `#201`, `#202`).
+
+---
+
+## 6. 18 Aralık 2026 Final Kabul Testi — BR-2.1–BR-2.7 Kanıt Testi Tablosu ve Test Özeti
+
+- **Ölçüm Tarihi:** 2026-12-17 | **Python:** `3.15.0` | **Baz `main`:** `3e9be16` | **Dal:** `fix/events-final-br-acceptance-readiness`
+- **Ruff (`ruff check .`):** **0 hata (PASS)**
+- **Unit + Integration (`tests/unit tests/integration`):** **1320 passed, 8 skipped, 0 failed** *(8 skip: 7 `flet` mobil + 1 eski şema testi)*
+- **Playwright E2E (`tests/e2e`):** **60 passed, 0 failed** *(Events E2E: 13/13 PASS)*
+- **Events Kod Kapsaması (`--cov=app.events`):** **%88.15** (`__init__.py` %100, `cancellation.py` %89, `migrations.py` %73, `routes.py` %92, `services.py` %87)
+
+| BR | İş Kuralı | Doğrulanan Kanıt Test Dosyaları ve Örnek Fonksiyonlar | Teknik | Events Durumu |
+|---|---|---|---|---|
+| **BR-2.1** | Salonları yalnızca admin tanımlar/düzenler/siler (ad, adres, kapasite, `UNIQUE`) | `tests/integration/test_events_venues_ui.py::test_admin_create_venue_ui_success_redirects_and_renders_in_list`, `tests/integration/test_events_venue_edit.py::test_admin_can_delete_unlinked_venue_and_blocked_for_linked_venue`, `tests/unit/test_events_venue_edit.py::test_update_venue_name_over_100_chars_rejected`, `tests/e2e/test_events_lifecycle_and_search.py::test_e2e_admin_creates_venue_and_unauthorized_gets_html_error` | BVA, Negative, E2E | **COMPLETED** *(otomatik PASS; final müşteri kabulü bekleniyor)* |
+| **BR-2.2** | Etkinlik zorunlu alanları, `0 TL = Ücretsiz`, taslak düzenleme | `tests/unit/test_event_drafts.py::test_approved_organizer_saves_draft_and_reads_it_back`, `tests/unit/test_events_draft_edit.py::test_owner_can_update_own_draft_including_free_price`, `tests/integration/test_events_draft_edit.py::test_owner_can_open_prefilled_edit_form_and_save_changes`, `tests/e2e/test_events.py::test_zero_price_is_shown_as_free` | Equivalence, BVA, State, E2E | **COMPLETED** |
+| **BR-2.3** | Etkinlik kapasitesi salon kapasitesini aşamaz (`99`, `100` kabul; `101` ret) | `tests/unit/test_publish_event.py::test_publish_event_success_for_approved_organizer`, `tests/integration/test_publishing_validations.py::test_capacity_over_venue_limit_prevents_publishing`, `tests/e2e/test_events.py::test_e2e_02_capacity_over_hall_limit_shows_error` | BVA (99/100/101), Negative, E2E | **COMPLETED** |
+| **BR-2.4** | Aynı salonda zaman çakışması engeli (`12:00==12:00` izinli, 1 dk örtüşme ret, farklı salon izinli) | `tests/integration/test_publish_event.py::test_publish_time_conflict_returns_conflict_409`, `tests/integration/test_publishing_validations.py::test_adjacent_time_slots_can_be_published`, `tests/e2e/test_events_lifecycle_and_search.py::test_e2e_organizer_create_publish_overlap_and_lead_time` | BVA, Decision Table, E2E | **COMPLETED** |
+| **BR-2.5** | Etkinlik en az 60 dk önceden yayınlanır (`59 dk` ret, `60/61 dk` kabul, sabit saat) | `tests/unit/test_events_publish_lead_time.py::test_publish_boundary_values`, `tests/unit/test_events_publish_lead_time.py::test_exact_second_before_boundary_is_rejected`, `tests/e2e/test_events_lifecycle_and_search.py::test_e2e_organizer_create_publish_overlap_and_lead_time` | BVA (59/60/61 dk), Fixed Clock, E2E | **COMPLETED** |
+| **BR-2.6** | Başlık, kategori, tarih araması, Türkçe `I/ı`-`İ/i` uyumu, boş sonuç ve gizlilik | `tests/unit/test_events_search.py::test_title_contains_search_and_turkish_case_insensitive`, `tests/integration/test_events_search.py::test_guest_search_combines_filters`, `tests/e2e/test_events_lifecycle_and_search.py::test_e2e_search_and_filter_events_with_turkish_characters` | Equivalence, Regression, E2E | **COMPLETED** |
+| **BR-2.7** | Biletsiz etkinlik silinebilir; biletli/rezervasyonlu silinemez, yalnızca iptal edilir | **Silme:** `tests/unit/test_event_deletion.py::test_delete_unlinked_draft_event_succeeds_and_keeps_other_records`, `tests/unit/test_event_deletion.py::test_delete_event_with_ticket_record_is_blocked`, `tests/integration/test_event_delete_route.py::test_ticketed_and_reserved_events_cannot_be_deleted_but_can_be_cancelled`, `tests/e2e/test_events_lifecycle_and_search.py::test_e2e_br27_delete_unlinked_event_and_block_ticketed_event` · **İptal:** `tests/unit/test_event_cancellation.py::test_cancel_preserves_paid_ticket`, `tests/integration/test_event_cancel_route.py::test_cancel_success_and_ticket_preserved`, `tests/e2e/test_events_lifecycle_and_search.py::test_e2e_organizer_cancel_published_event_with_confirm_dialog` | State Transition, Negative, Rollback, E2E | **COMPLETED (Events)** *(İade `BR-4.5`: `BLOCKED — Tickets/Payments`)* |
