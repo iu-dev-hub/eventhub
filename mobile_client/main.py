@@ -30,6 +30,7 @@ from mobile_client.core.routes import (
 from mobile_client.core.theme import DEFAULT_THEME
 from mobile_client.models.event import Event
 from mobile_client.models.ticket import Ticket
+from mobile_client.services.api_client import BackendApiClient
 from mobile_client.services.auth_service import AuthResult, AuthService
 from mobile_client.services.checkout_service import CheckoutResult, CheckoutService
 from mobile_client.services.event_service import EventService
@@ -187,12 +188,16 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
     """Uygulama başlangıcı, kimlik doğrulama koruması ve ekranlar arası gezinme."""
     page.title = DEFAULT_THEME.name
     page.bgcolor = DEFAULT_THEME.colors.surface
-    service = auth_service or AuthService()
-    participation_service = ParticipationService()
-    checkout_service = CheckoutService(participation_service=participation_service)
+    api_client = BackendApiClient()
+    service = auth_service or AuthService(api_client=api_client)
+    participation_service = ParticipationService(api_client=api_client)
+    checkout_service = CheckoutService(
+        participation_service=participation_service,
+        api_client=api_client,
+    )
     my_tickets_service = MyTicketsService()
     venue_service = VenueService()
-    event_service = EventService()
+    event_service = EventService(api_client=api_client)
     state = {
         "prefill_email": "",
         "prefs": None,
