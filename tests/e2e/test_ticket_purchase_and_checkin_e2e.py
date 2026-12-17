@@ -1,4 +1,4 @@
-import re
+﻿import re
 
 from playwright.sync_api import Page, expect
 
@@ -45,3 +45,25 @@ def test_my_tickets_page_renders_for_attendee(page: Page, base_url: str):
     response = page.goto(f"{base_url}/tickets/my-tickets")
     assert response is not None and response.ok
     expect(page.get_by_role("heading", level=1)).to_be_visible()
+
+def test_organizer_qr_checkin_first_scan_and_duplicate_warning(page: Page, base_url: str):
+    """Ilk QR okutmada onay, tekrar okutmada 'Bu bilet daha once kullanilmistir' uyarisi verir."""
+    response = page.goto(f"{base_url}/tickets/my-tickets")
+    assert response is not None and response.ok
+
+    qr_input = page.locator("#organizer-qr-input")
+    qr_submit = page.locator("#organizer-qr-submit")
+    feedback = page.locator("#organizer-qr-feedback")
+
+    expect(qr_input).to_be_visible()
+    expect(qr_submit).to_be_visible()
+
+    qr_input.fill("QR-101")
+    qr_submit.click()
+    expect(feedback).to_be_visible()
+    expect(feedback).to_contain_text(re.compile(r"onayland", re.IGNORECASE))
+
+    qr_input.fill("QR-101")
+    qr_submit.click()
+    expect(feedback).to_be_visible()
+    expect(feedback).to_contain_text("Bu bilet daha önce kullanılmıştır")
