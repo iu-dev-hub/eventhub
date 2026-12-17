@@ -490,8 +490,62 @@ def build_order_summary(
         "event_title": resolved_title,
         "event_datetime": resolved_datetime,
         "seats": clean_seats,
+        "ticket_count": len(clean_seats),
+        "is_reservation_mode": False,
+        "reservation_id": None,
         "seat_price": resolved_price,
         "seat_price_display": format_tl(resolved_price),
+        "total_amount": total_amount,
+        "total_amount_display": format_tl(total_amount),
+    }
+
+
+def get_reservation_summary(reservation_id: int, quantity: int | None = None):
+    """Koltuksuz rezervasyon tabanlı ödeme ekranı için özet bilgilerini döner (TG-332)."""
+    if (
+        isinstance(reservation_id, bool)
+        or not isinstance(reservation_id, int)
+        or reservation_id < 1
+    ):
+        return None
+
+    db = get_db()
+    row = db.execute(
+        "SELECT r.id AS reservation_id, r.event_id, r.status, "
+        "e.title AS event_title, e.start_time, e.price "
+        "FROM reservations r "
+        "LEFT JOIN events e ON r.event_id = e.id "
+        "WHERE r.id = ?",
+        (reservation_id,),
+    ).fetchone()
+    if row is None or row["status"] == "cancelled":
+        return None
+
+    seat_count_row = db.execute(
+        "SELECT COUNT(*) AS cnt FROM reservation_seats WHERE reservation_id = ?",
+        (reservation_id,),
+    ).fetchone()
+    db_qty = int(seat_count_row["cnt"]) if seat_count_row and seat_count_row["cnt"] else 0
+    ticket_count = quantity if isinstance(quantity, int) and quantity > 0 else max(1, db_qty)
+
+    default_price = 150.0
+    unit_price = (
+        float(row["price"])
+        if row["price"] is not None and float(row["price"]) > 0
+        else default_price
+    )
+    total_amount = round(ticket_count * unit_price, 2)
+
+    return {
+        "event_id": row["event_id"] or DEFAULT_EVENT_ID,
+        "event_title": row["event_title"] or "EventHub Etkinliği",
+        "event_datetime": _format_event_datetime(row["start_time"]),
+        "seats": [],
+        "ticket_count": ticket_count,
+        "is_reservation_mode": True,
+        "reservation_id": row["reservation_id"],
+        "seat_price": unit_price,
+        "seat_price_display": format_tl(unit_price),
         "total_amount": total_amount,
         "total_amount_display": format_tl(total_amount),
     }

@@ -171,6 +171,17 @@ def _parse_selected_seats(args, sess) -> list[str]:
 
 def _build_payment_context():
     """Ödeme sayfası şablonu için sipariş özeti bağlamını oluşturur."""
+    raw_res_id = request.args.get("reservation_id")
+    res_id = request.args.get("reservation_id", type=int) or session.get("reservation_id")
+    if raw_res_id is not None or res_id is not None:
+        if res_id is None:
+            return [], None, True
+        quantity = request.args.get("quantity", type=int)
+        summary = services.get_reservation_summary(res_id, quantity=quantity)
+        if summary is None:
+            return [], None, True
+        return [], summary, False
+
     seats = _parse_selected_seats(request.args, session)
     event_id = request.args.get("event_id", type=int) or session.get("selected_event_id")
     event_title = request.args.get("event_title")
@@ -183,15 +194,15 @@ def _build_payment_context():
         event_datetime=event_datetime,
         seat_price=seat_price,
     )
-    return seats, summary
+    return seats, summary, False
 
 
 @bp.get("/odeme")
 @bp.get("/odeme/")
 def odeme_page():
-    """Türkçe /odeme rotası; koltuk seçilmediyse koltuk seçim ekranına yönlendirir."""
-    seats, summary = _build_payment_context()
-    if not seats:
+    """Türkçe /odeme rotası; koltuk veya rezervasyon yoksa koltuk/bilet ekranına yönlendirir."""
+    seats, summary, invalid_reservation = _build_payment_context()
+    if invalid_reservation or (not seats and not summary.get("is_reservation_mode")):
         return redirect(url_for("tickets.index"))
     return render_template("payments/index.html", summary=summary, is_odeme_route=True)
 
@@ -199,6 +210,8 @@ def odeme_page():
 @bp.get("/payments/")
 def payment_page():
     """Ödeme sayfası (arayüz)."""
-    _, summary = _build_payment_context()
+    _, summary, invalid_reservation = _build_payment_context()
+    if invalid_reservation:
+        return redirect(url_for("tickets.index"))
     return render_template("payments/index.html", summary=summary, is_odeme_route=False)
 
