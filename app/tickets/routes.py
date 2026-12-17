@@ -9,8 +9,21 @@ from app.tickets import bp, services
 
 @bp.route("/")
 def index():
-    # Şablon kendi default değerlerini kullanır, çökmez
-    return render_template("tickets/index.html", event=None, tickets=[])
+    event_id = request.args.get("event_id", type=int)
+    warning = None
+    event = None
+
+    if not event_id:
+        warning = "eventId parametresi gerekli"
+    else:
+        event = {"id": event_id, "title": f"Etkinlik #{event_id}"}
+
+    return render_template(
+        "tickets/index.html",
+        event=event,
+        tickets=[],
+        warning=warning
+    )
 
 
 @bp.route("/my-tickets")

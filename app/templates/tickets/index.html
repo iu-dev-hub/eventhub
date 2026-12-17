@@ -1,28 +1,108 @@
-﻿<section class="event-detail" data-event-id="{{ event.id if event else '1' }}" data-remaining-quota="{{ remaining_quota if remaining_quota is defined else 10 }}" data-can-purchase="true">
-    <h1>{{ event.title if event and event.title else "Etkinlik Ad?" }}</h1>
-    <p>Kalan kontenjan: <strong id="remaining-quota-value">10</strong></p>
-    <p id="ticket-limit-info">En fazla 4 bilet se?ebilirsiniz. Se?ili bilet: <strong id="selected-ticket-count">0</strong> / 4 (Kalan ay?rma hakk?: <strong>4</strong>)</p>
-    <p id="sales-status-message" style="display:none;"></p>
-    <p id="event-id-alert" style="display:none;"></p>
-    <select id="ticket-type-select">
-        <option value="standard">Standart</option>
-    </select>
-    <button type="button" id="buy-ticket-btn">Bilet Al</button>
-    <button type="button" id="proceed-to-payment-btn" disabled>Ödemeye Geç</button>
-    <div id="multi-ticket-timers"></div>
+{% extends "base.html" %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='tickets.css') }}">
+{% endblock %}
 
-    <div id="waitlist-box" style="display:none;">
-        <p>Kontenjan dolu olduğu için bekleme listesine katılabilirsiniz.</p>
-        <button type="button" id="join-waitlist-btn">Bekleme Listesine Katıl</button>
-        <p id="waitlist-feedback"></p>
+{% block title %}Etkinlik Detayı{% endblock %}
+
+{% block content %}
+{% set ev = event if event is defined and event else {} %}
+{% set user_tickets = tickets if tickets is defined and tickets else [] %}
+{% set remaining_val = ev.remaining_tickets | default(10, true) | int %}
+{% set allow_purchase = can_purchase if can_purchase is defined else (remaining_val > 0) %}
+
+<section class="event-detail" data-event-id="{{ ev.id | default('', true) }}" data-remaining-quota="{{ remaining_val }}" data-can-purchase="{{ 'true' if allow_purchase else 'false' }}">
+    <a class="back-link" href="{{ url_for('home') }}">Ana sayfaya dön</a>
+
+    {% if show_alert %}
+    <div id="event-id-alert" role="alert" style="margin-bottom: 16px; padding: 12px 14px; border: 1px solid #dc2626; border-radius: 8px; background: #fef2f2; color: #991b1b; font-weight: 600;">
+        {{ warning or "Geçerli bir etkinlik seçilmedi (eventId eksik veya hatalı)." }}
     </div>
+    {% else %}
+    <div id="event-id-alert" role="alert" style="display: none;"></div>
+    {% endif %}
 
-    <div id="waitlist-offer-card" style="display:none;">
-        <h3 id="waitlist-offer-title"></h3>
-        <p id="waitlist-offer-desc">Kalan s?re: <span id="offer-countdown">10:00</span></p>
-        <p id="waitlist-offer-status"></p>
-        <button type="button" id="accept-offer-btn">Teklifi Kabul Et</button>
-        <button type="button" id="decline-offer-btn">Reddet</button>
+    <div class="event-card">
+        <p class="event-label">ETKİNLİK DETAYI</p>
+        <h1>{{ ev.title | default("Etkinlik Adı", true) }}</h1>
+
+        <p class="event-description">
+            {{ ev.description | default("Etkinlik hakkında detaylı bilgi burada yer alacaktır.", true) }}
+        </p>
+
+        <div class="event-info">
+            <p>
+                <strong>Tarih:</strong>
+                <span id="event-start-display">{{ ev.date | default(event_start or "Henüz belirtilmedi", true) }}</span>
+            </p>
+            <p>
+                <strong>Konum:</strong>
+                {{ ev.location | default("Henüz belirtilmedi", true) }}
+            </p>
+           {% set raw_price = event_price if event_price is defined and event_price is not none else (ev.price if ev.price is defined and ev.price is not none else 0) %}
+            {% set numeric_price = raw_price | float %}
+            <p>
+                <strong>Bilet Fiyatı:</strong>
+                <span id="ticket-price-value">
+                    {% if numeric_price == 0 %}
+                        Ücretsiz
+                    {% else %}
+                        {{ raw_price }} TL
+                    {% endif %}
+                </span>
+            </p>
+        </div>
+
+        <div class="ticket-panel" id="ticket-sales-section" aria-label="Bilet Satış Bölümü">
+            <div>
+                <p class="ticket-label">Kalan Kontenjan</p>
+                <p class="ticket-count">
+                    <span id="remaining-quota-value">{{ remaining_val }}</span>
+                    <span>bilet</span>
+                </p>
+                <p class="ticket-limit-info" id="ticket-limit-info">
+                    {% if warning %}
+                        {{ warning }}
+                    {% else %}
+                        En fazla 4 bilet seçebilirsiniz. Seçili bilet: <strong id="selected-ticket-count">0</strong> / 4
+                    {% endif %}
+                </p>
+
+                <div style="margin-top: 10px;">
+                    <label for="ticket-type-select" style="font-weight: 600; margin-right: 6px;">Bilet Türü:</label>
+                    <select id="ticket-type-select" name="ticket_type">
+                        <option value="standard">Standart Bilet</option>
+                        <option value="vip">VIP Bilet</option>
+                    </select>
+                </div>
+
+                <div id="waitlist-box" role="region" aria-label="Bekleme Listesi" style="display: none; margin-top: 12px; padding: 12px; border: 1px solid #f59e0b; border-radius: 8px; background: #fffbeb;">
+                    <p id="sold-out-notice" style="margin-bottom: 8px; font-weight: 600; color: #92400e;">
+                        Kontenjan dolu. Yeni bilet satışı durdurulmuştur; bekleme listesine katılabilirsiniz.
+                    </p>
+                    <button class="ticket-button" id="join-waitlist-btn" type="button">
+                        Bekleme Listesine Katıl
+                    </button>
+                    <p id="waitlist-feedback" role="status" aria-live="polite" style="margin-top: 8px; font-size: 0.9rem; font-weight: 600;"></p>
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                {% if allow_purchase %}
+                    <button class="ticket-button" id="buy-ticket-btn" type="button">
+                        Bilet Al
+                    </button>
+                {% else %}
+                    <button class="ticket-button sold-out" id="buy-ticket-btn" type="button" disabled style="display: none;">
+                        Kontenjan Dolu
+                    </button>
+                {% endif %}
+
+                <button class="ticket-button" id="proceed-to-payment-btn" type="button" disabled>
+                    Ödemeye Geç
+                </button>
+            </div>
+        </div>
     </div>
 </section>
 
