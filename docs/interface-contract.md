@@ -13,6 +13,7 @@ SQLite veritabanını (`get_db()`) kullanır. İş kuralı kodları için `docs/
 | 2. Events | team-events | Bu belge (TG-44) |
 | 3. Tickets | team-tickets | Güncel `app/tickets/` sözleşmesi ve `BR-3.1..3.7` kuralları eklendi |
 | 4. Payments | team-payments | Güncel `app/payments/` sözleşmesi eklendi (TG-321) |
+| 5. Mobile API | team-mobile | `app/api/` ve `mobile_client/services/` gerçek `/api` sözleşmesi eklendi (TG-324) |
 
 ---
 
@@ -633,4 +634,22 @@ Oturumdaki kullanıcının (`session["user_id"]`, yoksa `?user_id=<int>`, varsay
 
 - **Veritabanı hatası (`sqlite3.Error`):** Ayrıntı kullanıcıya sızdırılmaz (sunucu loguna yazılır) ve `500 Internal Server Error` ile `{"success": false, "message": "Veritabanı hatası, lütfen tekrar deneyin."}` döner.
 - **Tablolar (`app/core/schema.sql`):** `seats`, `payments`, `reservations`, `reservation_seats`.
+
+---
+
+## 5. Mobile API
+
+Sahibi `team-mobile`. Mobil uygulama (`mobile_client/services/`) tüm iş kuralları için sunucunun `/api` uç noktalarını kullanır (`BackendApiClient` — standart Python `urllib`, Flet bağımlılığı olmadan test edilebilir).
+
+### 5.1 Sağlık ve Kimlik Doğrulama Uç Noktaları (`BR-5.2`)
+
+- `GET /api/health` → `200 OK` `{"status": "ok"}`
+- `POST /api/auth/login` (ve `/accounts/login`): `app.accounts.services.authenticate_user` servisine delege eder; oturum kurar ve `200 OK` (`{"message", "user"}`) veya `401` döner.
+- `POST /api/auth/register` (ve `/accounts/register`): `app.accounts.services.register_user` servisine delege eder (`admin` rolü `403`, mükerrer e-posta `409`, doğrulama hatası `400`).
+
+### 5.2 Etkinlik, Koltuk ve Ödeme Uç Noktaları (`BR-5.1`, `BR-5.3`, `BR-5.4`)
+
+- `GET /api/events` (`?q=&category=&date=`): `app.events.services.search_events` servisine delege eder; katılımcı ve misafirlere yalnızca `published` etkinlikleri `200 OK` `{"events": [...]}` olarak döner.
+- `POST /api/seats/lock`, `POST /api/payment/pay`, `GET /api/tickets/my-tickets`: Bölüm 4'teki Payments sözleşmesini kullanır.
+
 

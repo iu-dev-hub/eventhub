@@ -1,4 +1,4 @@
-﻿<section class="event-detail" data-event-id="{{ event.id if event else '' }}" data-remaining-quota="{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}" data-can-purchase="{{ 'true' if (can_purchase is not defined or can_purchase) else 'false' }}">
+<section class="event-detail" data-event-id="{{ event.id if event else '' }}" data-remaining-quota="{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}" data-can-purchase="{{ 'true' if (can_purchase is not defined or can_purchase) else 'false' }}">
     <h1>{{ event.title if event and event.title else "Etkinlik Adı" }}</h1>
     <p>Etkinlik salonu: {{ event.location if event and event.location else "Henüz belirtilmedi" }} | Fiyat: {{ event.price ~ " TL" if event and event.price else "Ücretsiz" }}</p>
     <p>Kalan kontenjan: <strong id="remaining-quota-value">{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}</strong></p>
