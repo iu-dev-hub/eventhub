@@ -164,6 +164,8 @@ def unlock_seats(seats, event_id=DEFAULT_EVENT_ID, now=None, user_id=None):
     """
     ok, released, _ = unlock_seats_with_status(seats, event_id=event_id, now=now, user_id=user_id)
     return ok, released
+
+
 def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
     """Koltukların güncel durumlarını döner.
 
@@ -275,6 +277,7 @@ def _decide_payment(db, card_number, seats, event_id, amount, user_id=None, now=
         )
 
     return True, charge_result["message"]
+
 
 _FAILED_ATTEMPTS = {}
 MAX_FAILED_ATTEMPTS = 5
@@ -609,9 +612,7 @@ def build_order_summary(
         db_price = default_price
 
     resolved_title = (
-        str(event_title).strip()
-        if event_title and str(event_title).strip()
-        else db_title
+        str(event_title).strip() if event_title and str(event_title).strip() else db_title
     )
     resolved_datetime = (
         str(event_datetime).strip()

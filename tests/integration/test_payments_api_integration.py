@@ -5,6 +5,7 @@ import pytest
 from app import create_app
 from app.core.db import get_db, init_db
 from app.payments import services
+from tests.payment_test_utils import login_test_client, seed_payment_data
 
 
 @pytest.fixture
@@ -13,7 +14,24 @@ def client(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "test_api_int.db")})
     with app.app_context():
         init_db()
-    return app.test_client()
+        seed_payment_data()
+        db = get_db()
+        db.execute(
+            "INSERT OR IGNORE INTO users (id, email, password_hash, role) "
+            "VALUES (42, 'user42@example.com', 'test-hash', 'participant')"
+        )
+        for ev_id in (3, 12):
+            db.execute(
+                "INSERT OR IGNORE INTO events "
+                "(id, title, category, venue_id, start_time, end_time, "
+                "capacity, price, status, organizer_id) "
+                "VALUES (?, 'Test Event', 'Test', 1, "
+                "'2027-01-01 10:00:00', '2027-01-01 12:00:00', "
+                "100, 150, 'published', 7)",
+                (ev_id,),
+            )
+        db.commit()
+    return login_test_client(app.test_client())
 
 
 def test_lock_and_unlock_respect_event_id(client):
@@ -61,10 +79,14 @@ def test_pay_uses_logged_in_session_user_id_and_idempotency(client):
     assert second_data.get("idempotent") is True
 
     with client.application.app_context():
-        row = get_db().execute(
-            "SELECT user_id FROM reservations WHERE id = ?",
-            (first_data["reservationId"],),
-        ).fetchone()
+        row = (
+            get_db()
+            .execute(
+                "SELECT user_id FROM reservations WHERE id = ?",
+                (first_data["reservationId"],),
+            )
+            .fetchone()
+        )
         assert row["user_id"] == 42
 
 

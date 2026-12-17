@@ -651,7 +651,6 @@ def validate_and_use_ticket(qr_code: str) -> dict:
     }
 
 
-
 def get_event_for_ticket_page(event_id: int) -> dict | None:
     """Bilet seçim sayfası için etkinlik, salon ve satış uygunluk bilgisini döner."""
     db = get_db()

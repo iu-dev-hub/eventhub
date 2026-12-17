@@ -474,6 +474,21 @@ Bu uç noktada `@login_required` bulunmaz. `app.events.services.get_event_detail
 
 Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edilirse etkinlik detay veya 404 şablonu, JSON tercih edilirse etkinlik nesnesi veya `{"error": "Etkinlik bulunamadı."}` yanıtı döndürülür. `Accept` başlığı belirtilmediğinde mevcut uygulama JSON yanıtını tercih eder.
 
+### 2.15 Etkinlik detayından bilet sayfasına geçiş — BR-3.3
+
+- **Bağlantı:** Yayınlanmış etkinlik detayında `url_for("tickets.index", event_id=event.id)` → **`/tickets/?event_id=<id>`** üretilir (`/tickets/select/<id>` de desteklenir). Tickets uç noktası kayıtlı değilse kırık bağlantı gösterilmez.
+- **Kurallar:** `draft` ve `cancelled` etkinliklerde bağlantı gösterilmez; `published` etkinliklerde başlangıca 60 dakikadan az kaldıysa (`BR-3.3`, `get_event_ticket_purchase_state`) satış kapalı uyarısı gösterilir ve bağlantı gizlenir.
+
+### 2.16 Güvenli etkinlik silme — `POST /events/<id>/delete` (BR-2.7)
+
+- **Amaç:** Bilet, rezervasyon, ödeme veya kilitli/satılmış koltuk ilişkisi bulunmayan uygun etkinliği (`draft` veya biletsiz `published`) güvenli biçimde silmek; biletli veya iptal edilmiş kayıtları korumak.
+- **HTTP yöntemi:** Yalnızca `POST` (`GET` → `405 Method Not Allowed`).
+- **Yetki:** `@role_required("organizer")` + `is_approved_organizer` + `event["organizer_id"] == g.user_id`. Anonim `401`; katılımcı, `admin`, onaysız organizatör ve başka organizatör `403` (HTML'de `302` + hata flash) ile engellenir.
+- **Servisler:** `app.events.services.delete_event(db, event_id, organizer_id)` → `(ok, errors)`, `get_event_deletion_blocker(db, event_id)` ve `can_safely_delete_event(db, event_id)`.
+- **Silme engelleri (`409 Conflict`):** `tickets`, `reservations`, `reservation_seats` tablolarında `event_id` ilişkili herhangi bir kayıt, `seats` tablosunda `locked`/`sold` kayıt, `waitlist` kaydı veya `status == 'cancelled'` (geçmiş kayıt korunur).
+- **Başarı yanıtı:** HTML → `302` → `/events/` + `"Etkinlik başarıyla silindi. (Etkinlik No: <id>)"` flash; JSON → `200 {"message"}`. Arayüzde silme öncesi tarayıcı onay penceresi gösterilir.
+- **Hata ve veri bütünlüğü:** Olmayan etkinlikte `404`, veritabanı hatasında `503` ve `rollback` uygulanır; `tickets`, `reservations` ve `payments` kayıtları asla silinmez veya değiştirilmez. Biletli yayınlanmış etkinlikler için mevcut iptal akışı (`POST /events/<id>/cancel`) korunur.
+
 ---
 
 ## 3. Tickets
@@ -493,19 +508,7 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 
 `waitlist` tablosu: `id`, `user_id`, `event_id`, `created_at`, `UNIQUE (user_id, event_id)`.
 
-- **Bağlantı:** Yayınlanmış etkinlik detayında `url_for("tickets.index", event_id=event.id)` → **`/tickets/?event_id=<id>`** üretilir (`/tickets/select/<id>` `404` döndüğü için kaldırılmıştır). Tickets uç noktası kayıtlı değilse kırık bağlantı gösterilmez.
-- **Kurallar:** `draft` ve `cancelled` etkinliklerde bağlantı gösterilmez; `published` etkinliklerde başlangıca 60 dakikadan az kaldıysa (`BR-3.3`, `get_event_ticket_purchase_state`) satış kapalı uyarısı gösterilir ve bağlantı gizlenir.
-- **Kalan kontenjan ve entegrasyon durumu (`BLOCKED — Tickets/Payments`):** Events detayında yalnızca toplam `events.capacity` gösterilir; kesin olmayan `Kalan Kontenjan` sayısı gösterilmez. Tickets'ta `index()`'in gerçek etkinliği DB'den yüklemesi, koltuksuz gerçek sunucu rezervasyonu ve birleşik kalan kontenjan sözleşmesi `team-tickets` / `team-payments` bağımlılığıdır (bkz. Discussion #204 ve #205).
-
-### 2.16 Güvenli etkinlik silme — `POST /events/<id>/delete` (BR-2.7)
-
-- **Amaç:** Bilet, rezervasyon, ödeme veya kilitli/satılmış koltuk ilişkisi bulunmayan uygun etkinliği (`draft` veya biletsiz `published`) güvenli biçimde silmek; biletli veya iptal edilmiş kayıtları korumak.
-- **HTTP yöntemi:** Yalnızca `POST` (`GET` → `405 Method Not Allowed`).
-- **Yetki:** `@role_required("organizer")` + `is_approved_organizer` + `event["organizer_id"] == g.user_id`. Anonim `401`; katılımcı, `admin`, onaysız organizatör ve başka organizatör `403` (HTML'de `302` + hata flash) ile engellenir.
-- **Servisler:** `app.events.services.delete_event(db, event_id, organizer_id)` → `(ok, errors)`, `get_event_deletion_blocker(db, event_id)` ve `can_safely_delete_event(db, event_id)`.
-- **Silme engelleri (`409 Conflict`):** `tickets`, `reservations`, `reservation_seats` tablolarında `event_id` ilişkili herhangi bir kayıt, `seats` tablosunda `locked`/`sold` kayıt, `waitlist` kaydı veya `status == 'cancelled'` (geçmiş kayıt korunur).
-- **Başarı yanıtı:** HTML → `302` → `/events/` + `"Etkinlik başarıyla silindi. (Etkinlik No: <id>)"` flash; JSON → `200 {"message"}`. Arayüzde silme öncesi tarayıcı onay penceresi gösterilir.
-- **Hata ve veri bütünlüğü:** Olmayan etkinlikte `404`, veritabanı hatasında `503` ve `rollback` uygulanır; `tickets`, `reservations` ve `payments` kayıtları asla silinmez veya değiştirilmez. Biletli yayınlanmış etkinlikler için mevcut iptal akışı (`POST /events/<id>/cancel`) korunur.
+### 3.2 HTTP Uç Noktaları ve Servis Sözleşmesi (`BR-3.1`–`BR-3.7`)
 
 - `GET /tickets/` ve `GET /tickets/select/<int:event_id>`: Etkinlik detayından `"Bilet Al"` bağlantısı `/tickets/select/<event_id>` üzerinden gerçek etkinlik verisini (`get_event_for_ticket_page`) yükler; `?event_id=` parametresini de destekler.
 - `POST /tickets/purchase`: Süresi dolan (`15 dk`, `BR-3.5`) rezervasyonları temizler ve `reserve_ticket(event_id, user_id)` çağırır.

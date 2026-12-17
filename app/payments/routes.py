@@ -1,4 +1,5 @@
 """Koltuk kilitleme ve ödeme uç noktaları."""
+
 import secrets
 import sqlite3
 
@@ -48,8 +49,10 @@ def lock_seats():
     if seats is None:
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
-    event_id = data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
-    ok, taken, expires = services.lock_seats(seats, event_id=event_id)
+    event_id = _get_event_id(data)
+    if event_id is None:
+        return jsonify({"success": False, "message": "Geçersiz etkinlik kimliği"}), 400
+    ok, taken, expires = services.lock_seats(seats, event_id=event_id, user_id=g.user_id)
     if not ok:
         # Koltuk zaten kilitli veya dolu: 409 Conflict
         return jsonify(
@@ -78,8 +81,9 @@ def pay():
     card_number = str(data.get("cardNumber") or "")
     amount = data.get("amount")
     seats = _get_seats(data) or []
-    event_id = data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
-    user_id = data.get("userId") or data.get("user_id") or session.get("user_id")
+    event_id = _get_event_id(data)
+    if event_id is None:
+        return jsonify({"success": False, "message": "Geçersiz etkinlik kimliği"}), 400
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
 
     client_id = request.remote_addr or "client"
@@ -133,8 +137,12 @@ def unlock_seats():
     if seats is None:
         return jsonify({"success": False, "message": "seats listesi gerekli"}), 400
 
-    event_id = data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
-    ok, released = services.unlock_seats(seats, event_id=event_id)
+    event_id = _get_event_id(data)
+    if event_id is None:
+        return jsonify({"success": False, "message": "Geçersiz etkinlik kimliği"}), 400
+    ok, released, reason = services.unlock_seats_with_status(
+        seats, event_id=event_id, user_id=g.user_id
+    )
     if not ok:
         if reason == "forbidden":
             return jsonify(
@@ -259,4 +267,3 @@ def payment_page():
         current_user_id=session.get("user_id"),
         payment_csrf_token=_payment_csrf_token(),
     )
-
