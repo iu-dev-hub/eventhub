@@ -441,10 +441,7 @@ def cancel(event_id):
     if is_html:
         flash(message, "success")
         return redirect(url_for("events.index"))
-    from app.payments.refunds import process_event_cancellation_refunds
-
-    refund_summary = process_event_cancellation_refunds(event_id)
-    return jsonify({"message": message, "event": event, "refund_summary": refund_summary}), 200
+    return jsonify({"message": message, "event": event}), 200
 
 
 # BR-2.7: Biletsiz, rezervasyonsuz ve ödeme ilişkisi olmayan etkinliğin güvenli silinmesi.
