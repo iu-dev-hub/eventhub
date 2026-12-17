@@ -1,4 +1,4 @@
-﻿from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -148,7 +148,8 @@ def test_sales_closed_one_hour_before_event(app):
         )
         db.execute(
             "INSERT OR IGNORE INTO users (id, email, password_hash, role) "
-            "VALUES (99, 't@test.com', 'x', 'organizer')"        )
+            "VALUES (99, 't@test.com', 'x', 'organizer')"
+        )
         db.execute(
             """
             INSERT INTO events (id, title, category, venue_id, start_time, end_time,
@@ -555,9 +556,7 @@ def test_decline_waitlist_offer_passes_to_next_user(app):
         db = get_db()
         offer_id = _prepare_decline_offer_test(db)
 
-        next_offer_id = services.decline_waitlist_offer(
-            offer_id, 903, 15
-        )
+        next_offer_id = services.decline_waitlist_offer(offer_id, 903, 15)
 
         old_offer = db.execute(
             "SELECT * FROM waitlist_offers WHERE id = ?",
@@ -591,9 +590,7 @@ def test_decline_waitlist_offer_empty_queue(app):
         )
         db.commit()
 
-        result = services.decline_waitlist_offer(
-            offer_id, 903, 15
-        )
+        result = services.decline_waitlist_offer(offer_id, 903, 15)
 
         assert result is None
         assert not services.is_user_on_waitlist(903, 701)
@@ -1054,6 +1051,7 @@ def test_cancel_ticket_waitlist_offer_rollback(app, monkeypatch):
         assert services.get_waitlist_offers(903) == []
         assert services.get_remaining_capacity(701) == 0
 
+
 @pytest.mark.parametrize(
     ("method", "url"),
     [
@@ -1068,6 +1066,7 @@ def test_waitlist_offer_api_requires_login(client, method, url):
 
     assert response.status_code == 401
     assert response.get_json()["error"] == "Oturum açılmamış."
+
 
 def test_list_waitlist_offers_api(app, client):
     """BR-3.4: Kullanıcı yalnızca kendi tekliflerini görüntüler."""
@@ -1088,6 +1087,7 @@ def test_list_waitlist_offers_api(app, client):
     assert offers[0]["id"] == offer_id
     assert offers[0]["user_id"] == 903
 
+
 def test_list_waitlist_offers_api_user_isolation(app, client):
     """BR-3.4: Başka kullanıcıya ait teklifler listelenmez."""
     with app.app_context():
@@ -1102,6 +1102,7 @@ def test_list_waitlist_offers_api_user_isolation(app, client):
     assert response.status_code == 200
     assert response.get_json()["offers"] == []
 
+
 def test_accept_waitlist_offer_api(app, client):
     """BR-3.4: Kullanıcı kendi teklifini API üzerinden kabul eder."""
     with app.app_context():
@@ -1111,23 +1112,26 @@ def test_accept_waitlist_offer_api(app, client):
     with client.session_transaction() as session:
         session["user_id"] = 903
 
-    response = client.post(
-        f"/tickets/offers/{offer_id}/accept"
-    )
+    response = client.post(f"/tickets/offers/{offer_id}/accept")
 
     assert response.status_code == 200
 
     ticket_id = response.get_json()["ticket_id"]
 
     with app.app_context():
-        ticket = get_db().execute(
-            "SELECT user_id, event_id, status FROM tickets WHERE id = ?",
-            (ticket_id,),
-        ).fetchone()
+        ticket = (
+            get_db()
+            .execute(
+                "SELECT user_id, event_id, status FROM tickets WHERE id = ?",
+                (ticket_id,),
+            )
+            .fetchone()
+        )
 
         assert ticket["user_id"] == 903
         assert ticket["event_id"] == 701
         assert ticket["status"] == "paid"
+
 
 def test_decline_waitlist_offer_api(app, client):
     """BR-3.4: Reddedilen teklif sıradaki kullanıcıya devredilir."""
@@ -1138,9 +1142,7 @@ def test_decline_waitlist_offer_api(app, client):
     with client.session_transaction() as session:
         session["user_id"] = 903
 
-    response = client.post(
-        f"/tickets/offers/{offer_id}/decline"
-    )
+    response = client.post(f"/tickets/offers/{offer_id}/decline")
 
     assert response.status_code == 200
 
@@ -1151,6 +1153,7 @@ def test_decline_waitlist_offer_api(app, client):
 
         assert len(next_offers) == 1
         assert next_offers[0]["status"] == "pending"
+
 
 @pytest.mark.parametrize("action", ["accept", "decline"])
 def test_waitlist_offer_api_rejects_wrong_user(app, client, action):
@@ -1175,6 +1178,7 @@ def test_waitlist_offer_api_rejects_wrong_user(app, client, action):
         assert len(offers) == 1
         assert offers[0]["id"] == offer_id
         assert offers[0]["status"] == "pending"
+
 
 def test_waitlist_offer_api_processes_expired_offer(app, client):
     """BR-3.4: Süresi dolan teklif API isteğinde sıradaki kişiye geçer."""
@@ -1207,13 +1211,18 @@ def test_waitlist_offer_api_processes_expired_offer(app, client):
     assert offers[0]["id"] != offer_id
 
     with app.app_context():
-        old_offer = get_db().execute(
-            "SELECT status FROM waitlist_offers WHERE id = ?",
-            (offer_id,),
-        ).fetchone()
+        old_offer = (
+            get_db()
+            .execute(
+                "SELECT status FROM waitlist_offers WHERE id = ?",
+                (offer_id,),
+            )
+            .fetchone()
+        )
 
         assert old_offer["status"] == "expired"
         assert not services.is_user_on_waitlist(903, 701)
+
 
 def test_available_capacity_excludes_pending_offer(app):
     """BR-3.4: Bekleyen teklif normal satış kontenjanından düşülür."""
@@ -1224,6 +1233,7 @@ def test_available_capacity_excludes_pending_offer(app):
         assert services.get_remaining_capacity(701) == 1
         assert services.count_pending_waitlist_offers(701) == 1
         assert services.get_available_capacity(701) == 0
+
 
 @pytest.mark.parametrize(
     "operation",
@@ -1244,6 +1254,7 @@ def test_pending_offer_blocks_normal_booking(app, operation):
         assert services.count_active_tickets(701) == 0
         assert services.count_pending_waitlist_offers(701) == 1
         assert services.get_available_capacity(701) == 0
+
 
 @pytest.mark.parametrize(
     "operation",
@@ -1270,6 +1281,7 @@ def test_booking_with_unallocated_capacity(app, operation):
         assert services.get_remaining_capacity(701) == 1
         assert services.get_available_capacity(701) == 0
 
+
 def test_offer_owner_can_use_allocated_capacity(app):
     """BR-3.4: Teklif sahibi kendisine ayrılan kontenjanı kullanabilir."""
     with app.app_context():
@@ -1283,6 +1295,7 @@ def test_offer_owner_can_use_allocated_capacity(app):
         assert ticket_id > 0
         assert services.count_pending_waitlist_offers(701) == 0
         assert services.get_remaining_capacity(701) == 0
+
 
 def test_join_waitlist_when_capacity_allocated_to_offer(app):
     """BR-3.4: Boş yer teklife ayrılmışsa bekleme listesine katılınabilir."""
@@ -1299,6 +1312,7 @@ def test_join_waitlist_when_capacity_allocated_to_offer(app):
         services.join_waitlist(902, 701)
 
         assert services.is_user_on_waitlist(902, 701)
+
 
 def test_concurrent_purchase_respects_offer_capacity(app):
     """BR-3.4: Eşzamanlı satışlar teklif kontenjanını kullanamaz."""
@@ -1331,6 +1345,7 @@ def test_concurrent_purchase_respects_offer_capacity(app):
         assert services.count_pending_waitlist_offers(701) == 1
         assert services.get_available_capacity(701) == 0
 
+
 def test_concurrent_offer_acceptance_creates_single_ticket(app):
     """BR-3.4: Aynı teklif eşzamanlı olarak iki kez kullanılamaz."""
     with app.app_context():
@@ -1354,6 +1369,7 @@ def test_concurrent_offer_acceptance_creates_single_ticket(app):
         assert services.count_user_tickets_for_event(903, 701) == 1
         assert services.count_pending_waitlist_offers(701) == 0
 
+
 def test_concurrent_waitlist_join_prevents_duplicate(app):
     """BR-3.4: Aynı kullanıcı eşzamanlı olarak iki kez kaydolamaz."""
     with app.app_context():
@@ -1375,16 +1391,21 @@ def test_concurrent_waitlist_join_prevents_duplicate(app):
     assert results.count(False) == 1
 
     with app.app_context():
-        row = get_db().execute(
-            """
+        row = (
+            get_db()
+            .execute(
+                """
             SELECT COUNT(*) AS total
             FROM waitlist
             WHERE user_id = ? AND event_id = ?
             """,
-            (903, 701),
-        ).fetchone()
+                (903, 701),
+            )
+            .fetchone()
+        )
 
         assert row["total"] == 1
+
 
 def test_expired_pending_offer_preserves_capacity(app):
     """BR-3.4: Zaman aşımı işlenmeden teklif hakkı satılamaz."""
@@ -1414,6 +1435,7 @@ def test_expired_pending_offer_preserves_capacity(app):
         assert len(offers) == 1
         assert services.get_available_capacity(701) == 0
 
+
 def test_pending_offer_does_not_affect_other_event(app):
     """BR-3.4: Teklifler yalnızca ilgili etkinliğin kapasitesini etkiler."""
     with app.app_context():
@@ -1426,7 +1448,4 @@ def test_pending_offer_does_not_affect_other_event(app):
         assert services.count_pending_waitlist_offers(701) == 1
         assert services.count_pending_waitlist_offers(702) == 0
 
-        assert services.get_available_capacity(702) == (
-            services.get_remaining_capacity(702)
-        )
-
+        assert services.get_available_capacity(702) == (services.get_remaining_capacity(702))

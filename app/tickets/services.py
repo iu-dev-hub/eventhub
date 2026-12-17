@@ -18,6 +18,7 @@ PAYMENT_TIMEOUT_MINUTES = 15
 # BR-3.4 — Teklif süresi, PO onayına kadar geçici değerdir.
 WAITLIST_OFFER_DURATION_MINUTES = 15
 
+
 def count_active_tickets(event_id: int) -> int:
     """Etkinlik için kontenjandan düşülen toplam bilet sayısını hesaplar (BR-3.2)."""
     row = (
@@ -68,17 +69,22 @@ def get_remaining_capacity(event_id: int) -> int:
     remaining = event_capacity - active_tickets
     return max(0, remaining)
 
+
 def count_pending_waitlist_offers(event_id: int) -> int:
     """BR-3.4: Sonuçlandırılmamış tekliflerin sayısını döndürür."""
-    row = get_db().execute(
-        """
+    row = (
+        get_db()
+        .execute(
+            """
         SELECT COUNT(*) AS total
         FROM waitlist_offers
         WHERE event_id = ?
           AND status = 'pending'
         """,
-        (event_id,),
-    ).fetchone()
+            (event_id,),
+        )
+        .fetchone()
+    )
 
     return row["total"]
 
@@ -104,9 +110,7 @@ def purchase_ticket(event_id: int, user_id: int) -> int:
         if remaining <= 0:
             raise ValueError("Kontenjan dolu. Bilet satın alınamadı.")
 
-        user_ticket_count = count_user_tickets_for_event(
-            user_id, event_id
-        )
+        user_ticket_count = count_user_tickets_for_event(user_id, event_id)
 
         if user_ticket_count >= MAX_TICKETS_PER_USER_PER_EVENT:
             raise ValueError(
@@ -172,7 +176,6 @@ def cancel_ticket(ticket_id: int) -> None:
         raise
 
 
-
 def reserve_ticket(event_id: int, user_id: int) -> int:
     """BR-3.4, US #211: Satışa açık kontenjan üzerinden rezervasyon oluşturur."""
     db = get_db()
@@ -186,14 +189,10 @@ def reserve_ticket(event_id: int, user_id: int) -> int:
         if remaining <= 0:
             raise ValueError("Kontenjan dolu. Rezervasyon yapılamadı.")
 
-        user_ticket_count = count_user_tickets_for_event(
-            user_id, event_id
-        )
+        user_ticket_count = count_user_tickets_for_event(user_id, event_id)
 
         if user_ticket_count >= MAX_TICKETS_PER_USER_PER_EVENT:
-            raise ValueError(
-                "Bu etkinlik için bilet limitinize ulaştınız (en fazla 4)."
-            )
+            raise ValueError("Bu etkinlik için bilet limitinize ulaştınız (en fazla 4).")
 
         cursor = db.execute(
             """
@@ -263,14 +262,10 @@ def join_waitlist(user_id: int, event_id: int) -> None:
 
     try:
         if get_available_capacity(event_id) > 0:
-            raise ValueError(
-                "Kontenjan dolu değil. Bekleme listesine gerek yok."
-            )
+            raise ValueError("Kontenjan dolu değil. Bekleme listesine gerek yok.")
 
         if is_user_on_waitlist(user_id, event_id):
-            raise ValueError(
-                "Zaten bu etkinliğin bekleme listesindesiniz."
-            )
+            raise ValueError("Zaten bu etkinliğin bekleme listesindesiniz.")
 
         db.execute(
             """
@@ -286,24 +281,28 @@ def join_waitlist(user_id: int, event_id: int) -> None:
         db.rollback()
         raise
 
+
 def get_next_waitlist_user(event_id: int) -> int | None:
     """BR-3.4: Bekleme listesindeki ilk kullanıcıyı döndürür."""
-    row = get_db().execute(
-        """
+    row = (
+        get_db()
+        .execute(
+            """
         SELECT user_id
         FROM waitlist
         WHERE event_id = ?
         ORDER BY created_at ASC, id ASC
         LIMIT 1
         """,
-        (event_id,),
-    ).fetchone()
+            (event_id,),
+        )
+        .fetchone()
+    )
 
     return row["user_id"] if row is not None else None
 
-def create_waitlist_offer(
-    event_id: int, offer_duration_minutes: int
-) -> int | None:
+
+def create_waitlist_offer(event_id: int, offer_duration_minutes: int) -> int | None:
     """BR-3.4: İlk uygun kullanıcıya kontenjan teklifi oluşturur.
 
     İşlemin commit veya rollback yönetimi çağıran servise aittir.
@@ -358,10 +357,13 @@ def create_waitlist_offer(
 
     return cursor.lastrowid
 
+
 def get_waitlist_offers(user_id: int) -> list[dict]:
     """BR-3.4: Kullanıcının geçerli bekleme listesi tekliflerini döndürür."""
-    rows = get_db().execute(
-        """
+    rows = (
+        get_db()
+        .execute(
+            """
         SELECT id, event_id, user_id, status, created_at, expires_at
         FROM waitlist_offers
         WHERE user_id = ?
@@ -369,21 +371,28 @@ def get_waitlist_offers(user_id: int) -> list[dict]:
           AND expires_at > datetime('now')
         ORDER BY created_at ASC, id ASC
         """,
-        (user_id,),
-    ).fetchall()
+            (user_id,),
+        )
+        .fetchall()
+    )
 
     return [dict(row) for row in rows]
 
+
 def _validate_waitlist_offer(offer_id: int, user_id: int):
     """BR-3.4: Teklifin sahipliğini, durumunu ve süresini doğrular."""
-    offer = get_db().execute(
-        """
+    offer = (
+        get_db()
+        .execute(
+            """
         SELECT *
         FROM waitlist_offers
         WHERE id = ? AND user_id = ?
         """,
-        (offer_id, user_id),
-    ).fetchone()
+            (offer_id, user_id),
+        )
+        .fetchone()
+    )
 
     if offer is None:
         raise ValueError("Teklif bulunamadı.")
@@ -533,10 +542,7 @@ def accept_waitlist_offer(offer_id: int, user_id: int) -> int:
         if get_remaining_capacity(event_id) <= 0:
             raise ValueError("Etkinlik kontenjanı dolu.")
 
-        if (
-            count_user_tickets_for_event(user_id, event_id)
-            >= MAX_TICKETS_PER_USER_PER_EVENT
-        ):
+        if count_user_tickets_for_event(user_id, event_id) >= MAX_TICKETS_PER_USER_PER_EVENT:
             raise ValueError("Bilet satın alma limitine ulaşıldı.")
 
         cursor = db.execute(
@@ -576,7 +582,6 @@ def accept_waitlist_offer(offer_id: int, user_id: int) -> int:
     except Exception:
         db.rollback()
         raise
-
 
 
 def validate_sales_open(event_id: int) -> None:

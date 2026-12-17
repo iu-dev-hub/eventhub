@@ -55,9 +55,7 @@ def purchase():
         # Önce süresi dolmuş rezervasyonları temizle
         services.cancel_expired_reservations()
 
-        services.expire_waitlist_offers(
-            services.WAITLIST_OFFER_DURATION_MINUTES
-        )
+        services.expire_waitlist_offers(services.WAITLIST_OFFER_DURATION_MINUTES)
 
         # Yeni rezervasyon oluştur (15 dk)
         services.reserve_ticket(event_id, user_id)
@@ -116,9 +114,7 @@ def join_waitlist():
 @login_required
 def list_waitlist_offers():
     """BR-3.4: Oturum sahibinin aktif tekliflerini listeler."""
-    services.expire_waitlist_offers(
-        services.WAITLIST_OFFER_DURATION_MINUTES
-    )
+    services.expire_waitlist_offers(services.WAITLIST_OFFER_DURATION_MINUTES)
 
     offers = services.get_waitlist_offers(g.user_id)
     return {"offers": offers}, 200
@@ -129,9 +125,7 @@ def list_waitlist_offers():
 def accept_offer(offer_id: int):
     """BR-3.4: Oturum sahibinin bekleme listesi teklifini kabul eder."""
     try:
-        services.expire_waitlist_offers(
-            services.WAITLIST_OFFER_DURATION_MINUTES
-        )
+        services.expire_waitlist_offers(services.WAITLIST_OFFER_DURATION_MINUTES)
 
         ticket_id = services.accept_waitlist_offer(
             offer_id,
@@ -151,9 +145,7 @@ def accept_offer(offer_id: int):
 def decline_offer(offer_id: int):
     """BR-3.4: Oturum sahibinin bekleme listesi teklifini reddeder."""
     try:
-        services.expire_waitlist_offers(
-            services.WAITLIST_OFFER_DURATION_MINUTES
-        )
+        services.expire_waitlist_offers(services.WAITLIST_OFFER_DURATION_MINUTES)
 
         services.decline_waitlist_offer(
             offer_id,
