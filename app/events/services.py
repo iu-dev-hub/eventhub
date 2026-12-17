@@ -540,6 +540,136 @@ def update_draft_event(
     return True, get_event(db, event_id), []
 
 
+def _table_exists(db, table_name: str) -> bool:
+    row = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+        (table_name,),
+    ).fetchone()
+    return row is not None
+
+
+def get_event_deletion_blocker(db, event_id):
+    """BR-2.7: Etkinliğin fiziksel silinmesini engelleyen bağlı kayıt varsa mesaj döndürür.
+
+    Salt okunur çalışır; bilet, rezervasyon, koltuk, ödeme veya bekleme listesi
+    tablolarında hiçbir değişiklik yapmaz.
+    """
+    if isinstance(event_id, bool) or not isinstance(event_id, int) or event_id < 1:
+        return "Geçersiz etkinlik kimliği."
+
+    if _table_exists(db, "tickets"):
+        if db.execute("SELECT 1 FROM tickets WHERE event_id = ? LIMIT 1", (event_id,)).fetchone():
+            return "Bilet kaydı bulunan etkinlikler silinemez; bunun yerine iptal edilebilir."
+
+    if _table_exists(db, "reservations"):
+        if db.execute(
+            "SELECT 1 FROM reservations WHERE event_id = ? LIMIT 1", (event_id,)
+        ).fetchone():
+            return (
+                "Rezervasyon veya ödeme kaydı bulunan etkinlikler silinemez; "
+                "bunun yerine iptal edilebilir."
+            )
+
+    if _table_exists(db, "reservation_seats"):
+        if db.execute(
+            "SELECT 1 FROM reservation_seats WHERE event_id = ? LIMIT 1", (event_id,)
+        ).fetchone():
+            return (
+                "Rezervasyon veya ödeme kaydı bulunan etkinlikler silinemez; "
+                "bunun yerine iptal edilebilir."
+            )
+
+    if _table_exists(db, "seats"):
+        if db.execute(
+            "SELECT 1 FROM seats WHERE event_id = ? AND status IN ('locked', 'sold') LIMIT 1",
+            (event_id,),
+        ).fetchone():
+            return (
+                "Koltuk kilidi veya satışı bulunan etkinlikler silinemez; "
+                "bunun yerine iptal edilebilir."
+            )
+
+    if _table_exists(db, "waitlist"):
+        cols = {r["name"] for r in db.execute("PRAGMA table_info(waitlist)").fetchall()}
+        if "event_id" in cols and db.execute(
+            "SELECT 1 FROM waitlist WHERE event_id = ? LIMIT 1", (event_id,)
+        ).fetchone():
+            return "Bekleme listesi kaydı bulunan etkinlikler silinemez."
+
+    return None
+
+
+def can_safely_delete_event(db, event_id) -> bool:
+    """Etkinliğin bağlı bilet/rezervasyon/ödeme kaydı olmadan silinebilirliğini döndürür."""
+    return get_event_deletion_blocker(db, event_id) is None
+
+
+def delete_event(db, event_id, organizer_id):
+    """BR-2.7: Bileti, rezervasyonu ve ödeme ilişkisi olmayan etkinliği güvenli biçimde siler.
+
+    - Yalnızca yönetici onaylı etkinlik sahibi organizatör silebilir (aksi durumda
+      EventPermissionError fırlatılır).
+    - İptal edilmiş (`cancelled`) etkinliklerin geçmiş kayıtları korunur, silinemez.
+    - Bilet, rezervasyon, ödeme veya kilitli/satılmış koltuk kaydı bulunan etkinlikler
+      silinemez; yayınlanmış ve biletli etkinliklerde mevcut iptal akışı kullanılır.
+    - Hata durumunda rollback yapılır; diğer modüllerin tabloları değiştirilmez.
+
+    Dönüş: (True, []) veya (False, [hata mesajları]).
+    """
+    if isinstance(event_id, bool) or not isinstance(event_id, int) or event_id < 1:
+        return False, ["Geçersiz etkinlik kimliği."]
+
+    permission_msg = (
+        "Etkinliği silmek için yönetici onaylı etkinlik sahibi organizatör olmalısınız."
+    )
+    if not is_approved_organizer(organizer_id, db):
+        raise EventPermissionError(permission_msg)
+
+    try:
+        event = get_event(db, event_id)
+        if event is None:
+            return False, ["Etkinlik bulunamadı."]
+
+        if event["organizer_id"] != organizer_id:
+            raise EventPermissionError(permission_msg)
+
+        if event["status"] == "cancelled":
+            return (
+                False,
+                [
+                    "İptal edilmiş etkinliklerin geçmiş kayıtları korunur; "
+                    "fiziksel olarak silinemez."
+                ],
+            )
+        if event["status"] not in ("draft", "published"):
+            return False, ["Bu durumdaki etkinlik fiziksel olarak silinemez."]
+
+        blocker = get_event_deletion_blocker(db, event_id)
+        if blocker is not None:
+            return False, [blocker]
+
+        cursor = db.execute(
+            "DELETE FROM events "
+            "WHERE id = ? AND organizer_id = ? AND status IN ('draft', 'published')",
+            (event_id, organizer_id),
+        )
+        if cursor.rowcount != 1:
+            db.rollback()
+            return False, ["Etkinliğin durumu değişti; silme işlemi tamamlanamadı."]
+
+        db.commit()
+        return True, []
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return (
+            False,
+            ["Bağlı bilet, rezervasyon veya ödeme kayıtları bulunduğu için etkinlik silinemez."],
+        )
+    except sqlite3.Error:
+        db.rollback()
+        return False, ["Etkinlik silinirken veritabanı hatası oluştu."]
+
+
 def get_event(db, event_id):
     """TG-189: Etkinliği salon bilgileriyle birlikte tek sorguda döndürür.
 
