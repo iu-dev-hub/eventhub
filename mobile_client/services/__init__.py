@@ -37,6 +37,12 @@ from mobile_client.services.event_service import (
     search_events,
     sort_events_by_nearest_date,
 )
+from mobile_client.services.my_tickets_service import (
+    CancelTicketResult,
+    MyTicketsService,
+    TicketDisplayItem,
+    calculate_refund_percentage,
+)
 from mobile_client.services.participation_service import (
     EventDetail,
     ParticipationService,
@@ -62,6 +68,7 @@ __all__ = [
     "AuthResult",
     "AuthService",
     "BackendApiClient",
+    "CancelTicketResult",
     "CheckoutResult",
     "CheckoutService",
     "CheckoutSummary",
@@ -69,12 +76,15 @@ __all__ = [
     "EventDetail",
     "EventService",
     "LoginAttemptTracker",
+    "MyTicketsService",
     "ParticipationService",
     "ReservationResult",
     "TicketCategoryOption",
+    "TicketDisplayItem",
     "VenueResult",
     "VenueService",
     "calculate_price_summary",
+    "calculate_refund_percentage",
     "dict_to_event",
     "dict_to_seat",
     "dict_to_ticket",

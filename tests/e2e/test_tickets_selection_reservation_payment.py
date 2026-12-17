@@ -40,8 +40,12 @@ def test_e2e_payment_page_and_pay_endpoint_outcomes(page: Page, base_url: str):
     else:
         expect(page.locator("#ticket-limit-info")).to_contain_text("4")
 
-    page.goto(f"{base_url}/tickets/")
-    expect(page.locator("#ticket-limit-info")).to_contain_text("En fazla 4 bilet seçebilirsiniz")
+    page.goto(f"{base_url}/tickets/?event_id=abc")
+    expect(page.locator("#event-id-alert")).to_be_visible()
+    expect(page.locator("#ticket-limit-info")).to_contain_text(
+        "Geçerli bir etkinlik seçilmediği"
+    )
+    expect(page.locator("#buy-ticket-btn")).to_be_disabled()
 
     payment_triggers = page.locator(
         "a[href*='payment'], button[id*='payment'], button:has-text('Ödeme')"
