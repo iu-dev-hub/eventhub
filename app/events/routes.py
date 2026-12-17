@@ -11,6 +11,7 @@ from flask import (
     session,
     url_for,
 )
+from werkzeug.routing import BuildError
 
 from app.accounts.security import role_required
 from app.core.db import get_db
@@ -75,6 +76,17 @@ def index():
         events = all_visible_events
 
     can_create_event = user_role == "organizer" and services.is_approved_organizer(user_id, db)
+    deletable_event_ids = (
+        {
+            event["id"]
+            for event in events
+            if event["status"] == "draft"
+            and event["organizer_id"] == user_id
+            and services.can_safely_delete_event(db, event["id"])
+        }
+        if can_create_event
+        else set()
+    )
 
     return render_template(
         "events/index.html",
@@ -86,6 +98,7 @@ def index():
         search_date=search_date,
         search_categories=search_categories,
         can_create_event=can_create_event,
+        deletable_event_ids=deletable_event_ids,
     )
 
 
@@ -142,6 +155,95 @@ def create():
     return render_template("events/create.html", venues=services.get_all_venues())
 
 
+@bp.route("/<int:event_id>/edit", methods=["GET", "POST"], strict_slashes=False)
+@_events_html_role_required("organizer")
+def edit_event(event_id):
+    """Onaylı etkinlik sahibinin taslak etkinliğini düzenlemesi (BR-1.5, BR-2.2–2.4)."""
+    denied = _forbidden_unless_approved_organizer("düzenlemek")
+    if denied:
+        return denied
+
+    db = get_db()
+    is_html = _wants_html()
+    event = services.get_event(db, event_id)
+
+    if event is None:
+        if is_html:
+            return render_template("events/not_found.html"), 404
+        return jsonify({"error": "Etkinlik bulunamadı."}), 404
+
+    if event["organizer_id"] != g.user_id:
+        message = (
+            "Etkinliği düzenlemek için yönetici onaylı etkinlik sahibi organizatör olmalısınız."
+        )
+        if is_html:
+            return render_template("events/forbidden.html", message=message, error_code=403), 403
+        return jsonify({"error": message}), 403
+
+    if event["status"] != "draft":
+        message = (
+            "İptal edilmiş etkinlikler düzenlenemez."
+            if event["status"] == "cancelled"
+            else "Yayınlanmış etkinlikler PO onayı olmadan düzenlenemez."
+        )
+        if is_html:
+            flash(message, "error")
+            return redirect(url_for("events.event_detail", event_id=event_id))
+        return jsonify({"error": message}), 409
+
+    if request.method == "POST":
+        data = request.get_json(silent=True) if request.is_json else request.form
+        try:
+            ok, updated, errors = services.update_draft_event(
+                db,
+                event_id,
+                g.user_id,
+                data.get("title", ""),
+                data.get("category", ""),
+                data.get("start_time", ""),
+                data.get("end_time", ""),
+                data.get("capacity", ""),
+                data.get("price", ""),
+                venue_id=data.get("venue_id", ""),
+            )
+        except services.EventPermissionError as exc:
+            if is_html:
+                return render_template(
+                    "events/forbidden.html", message=str(exc), error_code=403
+                ), 403
+            return jsonify({"error": str(exc)}), 403
+
+        if ok:
+            msg = "Etkinlik bilgileri başarıyla güncellendi."
+            if is_html:
+                flash(msg, "success")
+                return redirect(url_for("events.event_detail", event_id=event_id))
+            return jsonify({"message": msg, "event": updated}), 200
+
+        if is_html:
+            for err in errors:
+                flash(err, "error")
+            return redirect(url_for("events.edit_event", event_id=event_id))
+
+        status_code = (
+            409
+            if any(
+                "başka bir etkinlik var" in e.lower()
+                or "iptal edilmiş" in e.lower()
+                or "yayınlanmış" in e.lower()
+                for e in errors
+            )
+            else 400
+        )
+        return jsonify({"error": errors[0], "errors": errors}), status_code
+
+    return render_template(
+        "events/edit.html",
+        event=event,
+        venues=services.get_all_venues(),
+    )
+
+
 @bp.route("/<int:event_id>", methods=["GET"])
 def event_detail(event_id):
     """Etkinlik detayını rol bazlı görünürlük ve içerik pazarlığıyla HTML/JSON döner (TG-193)."""
@@ -182,6 +284,27 @@ def event_detail(event_id):
             and event["organizer_id"] == user_id
             and services.is_approved_organizer(user_id, get_db())
         )
+        can_delete_event = (
+            event["status"] in ("draft", "published")
+            and user_role == "organizer"
+            and isinstance(user_id, int)
+            and not isinstance(user_id, bool)
+            and event["organizer_id"] == user_id
+            and services.is_approved_organizer(user_id, get_db())
+            and services.can_safely_delete_event(get_db(), event["id"])
+        )
+        purchase_state = services.get_event_ticket_purchase_state(get_db(), event)
+        purchase_url = None
+        if event["status"] == "published":
+            try:
+                purchase_url = url_for("tickets.index", event_id=event["id"])
+            except BuildError:
+                purchase_url = None
+            if purchase_url is None and purchase_state["can_buy"]:
+                purchase_state["can_buy"] = False
+                purchase_state["notice"] = "Bilet satın alma sayfası şu anda kullanılamıyor."
+        purchase_state["url"] = purchase_url
+
         return (
             render_template(
                 "events/detail.html",
@@ -190,6 +313,9 @@ def event_detail(event_id):
                 current_user_id=user_id,
                 can_cancel_event=can_cancel_event,
                 can_publish_event=can_publish_event,
+                can_edit_event=can_publish_event,
+                can_delete_event=can_delete_event,
+                purchase_state=purchase_state,
             ),
             200,
         )
@@ -318,16 +444,53 @@ def cancel(event_id):
     return jsonify({"message": message, "event": event}), 200
 
 
-# Salon listeleme: /events/venues ve /events/venues/ desteklenir.
-@bp.route("/venues", methods=["GET"], strict_slashes=False)
-def venues_list_ui():
-    """Salonları listele; ekleme butonunu yalnızca gerçek admine göster."""
-    venues_list = services.get_all_venues()
-    user_id = session.get("user_id")
+# BR-2.7: Biletsiz, rezervasyonsuz ve ödeme ilişkisi olmayan etkinliğin güvenli silinmesi.
+@bp.route("/<int:event_id>/delete", methods=["POST"], strict_slashes=False)
+@role_required("organizer")
+def delete_event(event_id):
+    """Yalnızca onaylı etkinlik sahibi, biletsiz/rezervasyonsuz etkinliği silebilir (BR-2.7)."""
     db = get_db()
+    is_html = _wants_html()
 
-    can_create_venue = (
-        session.get("user_role") == "admin"
+    try:
+        ok, errors = services.delete_event(db, event_id, g.user_id)
+    except services.EventPermissionError as exc:
+        if is_html:
+            flash(str(exc), "error")
+            return redirect(url_for("events.index"))
+        return jsonify({"error": str(exc)}), 403
+
+    if not ok:
+        message = errors[0]
+        if message == "Etkinlik bulunamadı.":
+            status = 404
+        elif "veritabanı hatası" in message.lower():
+            status = 503
+        elif "silinemez" in message.lower() or "durumu değişti" in message.lower():
+            status = 409
+        else:
+            status = 400
+
+        if is_html:
+            flash(message, "error")
+            return redirect(
+                url_for("events.event_detail", event_id=event_id)
+                if services.get_event(db, event_id)
+                else url_for("events.index")
+            )
+        return jsonify({"error": message, "errors": errors}), status
+
+    message = f"Etkinlik başarıyla silindi. (Etkinlik No: {event_id})"
+    if is_html:
+        flash(message, "success")
+        return redirect(url_for("events.index"))
+    return jsonify({"message": message}), 200
+
+
+def _is_current_admin(db, user_id, user_role) -> bool:
+    """Kullanıcının hem oturumda hem veritabanında güncel admin olduğunu doğrular."""
+    return (
+        user_role == "admin"
         and isinstance(user_id, int)
         and not isinstance(user_id, bool)
         and db.execute(
@@ -336,6 +499,16 @@ def venues_list_ui():
         ).fetchone()
         is not None
     )
+
+
+# Salon listeleme: /events/venues ve /events/venues/ desteklenir.
+@bp.route("/venues", methods=["GET"], strict_slashes=False)
+def venues_list_ui():
+    """Salonları listele; ekleme/düzenleme butonunu yalnızca gerçek admine göster."""
+    venues_list = services.get_all_venues()
+    user_id = session.get("user_id")
+    db = get_db()
+    can_create_venue = _is_current_admin(db, user_id, session.get("user_role"))
 
     return render_template(
         "events/venues.html",
@@ -415,3 +588,85 @@ def create_venue_ui():
         return redirect(url_for("events.create_venue_ui"))
 
     return render_template("events/create_venue.html")
+
+
+@bp.route("/venues/<int:venue_id>/edit", methods=["GET", "POST"], strict_slashes=False)
+@_events_html_role_required("admin")
+def edit_venue_ui(venue_id):
+    """Mevcut salonu düzenleme ekranı ve güncelleme işlemi (BR-2.1, BR-2.3)."""
+    db = get_db()
+    is_html = _wants_html()
+
+    if not _is_current_admin(db, g.user_id, session.get("user_role")):
+        message = "Salon düzenlemek için güncel yönetici yetkisine sahip olmalısınız."
+        if is_html:
+            return render_template("events/forbidden.html", message=message, error_code=403), 403
+        return jsonify({"error": message}), 403
+
+    venue = services.get_venue(db, venue_id)
+    if venue is None:
+        if is_html:
+            return render_template("events/not_found.html"), 404
+        return jsonify({"error": "Salon bulunamadı."}), 404
+
+    if request.method == "POST":
+        data = request.get_json(silent=True) if request.is_json else request.form
+        ok, updated, errors = services.update_venue(
+            db,
+            venue_id,
+            data.get("name"),
+            data.get("address"),
+            data.get("capacity"),
+        )
+        if ok:
+            msg = "Salon bilgileri başarıyla güncellendi."
+            if is_html:
+                flash(msg, "success")
+                return redirect(url_for("events.venues_list_ui"))
+            return jsonify({"message": msg, "venue": updated}), 200
+
+        if is_html:
+            for err in errors:
+                flash(err, "error")
+            return redirect(url_for("events.edit_venue_ui", venue_id=venue_id))
+
+        status = 409 if errors == ["Bu isimde bir salon zaten mevcut."] else 400
+        return jsonify({"error": errors[0], "errors": errors}), status
+
+    return render_template("events/edit_venue.html", venue=venue)
+
+
+@bp.route("/venues/<int:venue_id>/delete", methods=["POST"], strict_slashes=False)
+@role_required("admin")
+def delete_venue_ui(venue_id):
+    """Bağlı etkinliği olmayan salonu siler (BR-2.1). Yalnızca güncel admin."""
+    db = get_db()
+    is_html = _wants_html()
+
+    if not _is_current_admin(db, g.user_id, session.get("user_role")):
+        message = "Salon silmek için güncel yönetici yetkisine sahip olmalısınız."
+        if is_html:
+            flash(message, "error")
+            return redirect(url_for("events.venues_list_ui"))
+        return jsonify({"error": message}), 403
+
+    ok, errors = services.delete_venue(db, venue_id)
+    if ok:
+        msg = "Salon başarıyla silindi."
+        if is_html:
+            flash(msg, "success")
+            return redirect(url_for("events.venues_list_ui"))
+        return jsonify({"message": msg}), 200
+
+    message = errors[0]
+    if is_html:
+        flash(message, "error")
+        return redirect(url_for("events.venues_list_ui"))
+
+    if message == "Salon bulunamadı.":
+        status = 404
+    elif "bağlı" in message.lower():
+        status = 409
+    else:
+        status = 400
+    return jsonify({"error": message, "errors": errors}), status

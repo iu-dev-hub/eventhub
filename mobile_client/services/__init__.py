@@ -1,5 +1,11 @@
 """EventHub Mobile Client Services Package."""
 
+from mobile_client.services.api_client import (
+    DEFAULT_API_BASE_URL,
+    ApiResponse,
+    BackendApiClient,
+    resolve_optional_api_client,
+)
 from mobile_client.services.auth_service import (
     AuthResult,
     AuthService,
@@ -31,6 +37,12 @@ from mobile_client.services.event_service import (
     search_events,
     sort_events_by_nearest_date,
 )
+from mobile_client.services.my_tickets_service import (
+    CancelTicketResult,
+    MyTicketsService,
+    TicketDisplayItem,
+    calculate_refund_percentage,
+)
 from mobile_client.services.participation_service import (
     EventDetail,
     ParticipationService,
@@ -41,31 +53,50 @@ from mobile_client.services.participation_service import (
     is_event_sales_closed,
     is_seat_lock_expired,
 )
+from mobile_client.services.venue_service import (
+    VenueResult,
+    VenueService,
+    dict_to_venue,
+    validate_venue_address,
+    validate_venue_capacity,
+    validate_venue_name,
+)
 
 __all__ = [
     "ALL_CATEGORIES_LABEL",
+    "ApiResponse",
     "AuthResult",
     "AuthService",
+    "BackendApiClient",
+    "CancelTicketResult",
     "CheckoutResult",
     "CheckoutService",
     "CheckoutSummary",
+    "DEFAULT_API_BASE_URL",
     "EventDetail",
     "EventService",
     "LoginAttemptTracker",
+    "MyTicketsService",
     "ParticipationService",
     "ReservationResult",
     "TicketCategoryOption",
+    "TicketDisplayItem",
+    "VenueResult",
+    "VenueService",
     "calculate_price_summary",
+    "calculate_refund_percentage",
     "dict_to_event",
     "dict_to_seat",
     "dict_to_ticket",
     "dict_to_user",
+    "dict_to_venue",
     "filter_and_sort_events",
     "filter_events_by_category",
     "is_event_sales_closed",
     "is_seat_lock_expired",
     "normalize_search_text",
     "parse_iso_datetime",
+    "resolve_optional_api_client",
     "search_events",
     "sort_events_by_nearest_date",
     "validate_card_details",
@@ -76,4 +107,7 @@ __all__ = [
     "validate_role",
     "validate_student_number",
     "validate_terms",
+    "validate_venue_address",
+    "validate_venue_capacity",
+    "validate_venue_name",
 ]

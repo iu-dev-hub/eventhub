@@ -537,3 +537,85 @@ def test_e2e_unapproved_organizer_blocked_from_create_and_publish_button(
     expect(page.get_by_role("heading", level=1)).to_have_text(
         "Bu sayfaya erişim yetkiniz bulunmuyor"
     )
+
+
+def test_e2e_br27_delete_unlinked_event_and_block_ticketed_event(page: Page, app, events_site):
+    """BR-2.7: Biletsiz etkinlik onay penceresiyle silinir; biletli etkinlik silinemez."""
+    url, users = events_site
+    s1, e1, _ = _future_slot(20, 10, 2)
+    s2, e2, _ = _future_slot(21, 14, 2)
+
+    draft_id = _insert_event(
+        app,
+        title="Silinecek Biletsiz Taslak",
+        category="Eğitim",
+        venue_id=1,
+        start_time=s1,
+        end_time=e1,
+        capacity=50,
+        price=0.0,
+        status="draft",
+        organizer_id=users["approved"],
+    )
+    ticketed_id = _insert_event(
+        app,
+        title="Biletli Korunacak Konser",
+        category="Konser",
+        venue_id=1,
+        start_time=s2,
+        end_time=e2,
+        capacity=100,
+        price=150.0,
+        status="published",
+        organizer_id=users["approved"],
+    )
+    with app.app_context():
+        db = get_db()
+        db.execute(
+            "INSERT INTO tickets (id, event_id, user_id, status, created_at) "
+            "VALUES (202, ?, ?, 'paid', '2026-12-17T10:00:00')",
+            (ticketed_id, users["participant"]),
+        )
+        db.commit()
+
+    _sign_in(page, url, "approved")
+
+    # 1) Biletsiz taslak: önce onay penceresini reddet -> kayıt korunur
+    page.goto(f"{url}/events/{draft_id}")
+    delete_btn = page.get_by_role("button", name="Etkinliği Sil")
+    expect(delete_btn).to_be_visible()
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    delete_btn.click()
+    expect(page).to_have_url(f"{url}/events/{draft_id}")
+    with app.app_context():
+        assert get_db().execute("SELECT 1 FROM events WHERE id = ?", (draft_id,)).fetchone()
+
+    # 2) Onay penceresini kabul et -> etkinlik silinir ve listeden kalkar
+    page.once("dialog", lambda dialog: dialog.accept())
+    delete_btn.click()
+    expect(page).to_have_url(f"{url}/events/")
+    expect(page.locator("p[role='alert']")).to_contain_text("Etkinlik başarıyla silindi.")
+    expect(page.get_by_text("Silinecek Biletsiz Taslak")).to_have_count(0)
+    with app.app_context():
+        assert (
+            get_db().execute("SELECT 1 FROM events WHERE id = ?", (draft_id,)).fetchone() is None
+        )
+
+    # 3) Biletli yayınlanmış etkinlik: Etkinliği Sil gizli, Etkinliği İptal Et görünür
+    page.goto(f"{url}/events/{ticketed_id}")
+    expect(page.get_by_role("button", name="Etkinliği Sil")).to_have_count(0)
+    expect(page.get_by_role("button", name="Etkinliği İptal Et")).to_be_visible()
+
+    # Doğrudan POST /delete denemesi 409 ile reddedilir; etkinlik ve bilet korunur
+    delete_api_res = page.request.post(
+        f"{url}/events/{ticketed_id}/delete",
+        headers={"Accept": "application/json"},
+    )
+    assert delete_api_res.status == 409
+    with app.app_context():
+        db = get_db()
+        assert (
+            db.execute("SELECT status FROM events WHERE id = ?", (ticketed_id,)).fetchone()[0]
+            == "published"
+        )
+        assert db.execute("SELECT status FROM tickets WHERE id = 202").fetchone()[0] == "paid"

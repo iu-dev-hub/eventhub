@@ -1,7 +1,8 @@
 import json
 
-from flask import flash, redirect, render_template, request, session, url_for
+from flask import flash, g, redirect, render_template, request, session, url_for
 
+from app.accounts.security import login_required
 from app.core.db import get_db
 from app.tickets import bp, services
 
@@ -31,15 +32,17 @@ def my_tickets():
         ).fetchall()
         for row in rows:
             seats_data = json.loads(row["seats"]) if row["seats"] else []
-            tickets.append({
-                "ticket_code": row["ticket_code"],
-                "status": row["status"],
-                "created_at": row["created_at"],
-                "amount": row["amount"],
-                "seats": seats_data,
-                "event_title": "EventHub Etkinliği",
-                "venue_name": "Ana Salon",
-            })
+            tickets.append(
+                {
+                    "ticket_code": row["ticket_code"],
+                    "status": row["status"],
+                    "created_at": row["created_at"],
+                    "amount": row["amount"],
+                    "seats": seats_data,
+                    "event_title": "EventHub Etkinliği",
+                    "venue_name": "Ana Salon",
+                }
+            )
     return render_template("tickets/my_tickets.html", tickets=tickets)
 
 
@@ -51,6 +54,8 @@ def purchase():
     try:
         # Önce süresi dolmuş rezervasyonları temizle
         services.cancel_expired_reservations()
+
+        services.expire_waitlist_offers(services.WAITLIST_OFFER_DURATION_MINUTES)
 
         # Yeni rezervasyon oluştur (15 dk)
         services.reserve_ticket(event_id, user_id)
@@ -71,6 +76,7 @@ def cancel_ticket(ticket_id: int):
     else:
         flash("Biletiniz başarıyla iptal edildi.", "success")
     return redirect(url_for("tickets.index"))
+
 
 @bp.post("/waitlist")
 def join_waitlist():
@@ -102,3 +108,53 @@ def join_waitlist():
         flash(str(error), "error")
 
     return redirect(url_for("tickets.index"))
+
+
+@bp.get("/offers")
+@login_required
+def list_waitlist_offers():
+    """BR-3.4: Oturum sahibinin aktif tekliflerini listeler."""
+    services.expire_waitlist_offers(services.WAITLIST_OFFER_DURATION_MINUTES)
+
+    offers = services.get_waitlist_offers(g.user_id)
+    return {"offers": offers}, 200
+
+
+@bp.post("/offers/<int:offer_id>/accept")
+@login_required
+def accept_offer(offer_id: int):
+    """BR-3.4: Oturum sahibinin bekleme listesi teklifini kabul eder."""
+    try:
+        services.expire_waitlist_offers(services.WAITLIST_OFFER_DURATION_MINUTES)
+
+        ticket_id = services.accept_waitlist_offer(
+            offer_id,
+            g.user_id,
+        )
+    except ValueError as error:
+        return {"error": str(error)}, 409
+
+    return {
+        "message": "Teklif başarıyla kabul edildi.",
+        "ticket_id": ticket_id,
+    }, 200
+
+
+@bp.post("/offers/<int:offer_id>/decline")
+@login_required
+def decline_offer(offer_id: int):
+    """BR-3.4: Oturum sahibinin bekleme listesi teklifini reddeder."""
+    try:
+        services.expire_waitlist_offers(services.WAITLIST_OFFER_DURATION_MINUTES)
+
+        services.decline_waitlist_offer(
+            offer_id,
+            g.user_id,
+            services.WAITLIST_OFFER_DURATION_MINUTES,
+        )
+    except ValueError as error:
+        return {"error": str(error)}, 409
+
+    return {
+        "message": "Teklif başarıyla reddedildi.",
+    }, 200

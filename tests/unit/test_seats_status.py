@@ -3,6 +3,7 @@
 Test tasarımı: Her test tek bir davranışı doğrular.
 Teknik: Durum geçişleri ve sorgulama (available, locked, sold, expired).
 """
+
 from datetime import datetime, timedelta
 
 import pytest
