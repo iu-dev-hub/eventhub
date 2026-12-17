@@ -131,8 +131,8 @@ def test_unlock_releases_expired_lock_then_returns_false(app):
     start = datetime(2026, 1, 1, 12, 0, 0)
     with app.app_context():
         services.lock_seats(["A1"], now=start)
-        # 10 dakika sonra kilit süresi dolmuş → unlock çağrısı
-        expired_time = start + timedelta(minutes=10)
+        # 15 dakika sonra kilit süresi dolmuş → unlock çağrısı
+        expired_time = start + timedelta(minutes=15)
         ok, released = services.unlock_seats(["A1"], now=expired_time)
     # Süresi dolmuş koltuk 'available' oldu, 'locked' değil, dolayısıyla released = []
     assert ok is False

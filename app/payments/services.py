@@ -9,7 +9,7 @@ from app.core.db import get_db
 from app.payments.gateway import get_payment_gateway
 
 # Koltuk kilidi süresi (dakika)
-LOCK_MINUTES = 10
+LOCK_MINUTES = 15
 
 # Geçerli kart numarası uzunluğu (BR-4.3)
 CARD_LENGTH = 16

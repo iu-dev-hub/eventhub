@@ -65,7 +65,7 @@ def test_lock_expires_exactly_after_ten_minutes(client):
         assert ok is False
 
         # 10. dakikada kilit düşer
-        ok, _, _ = services.lock_seats(["A1"], now=start + timedelta(minutes=10))
+        ok, _, _ = services.lock_seats(["A1"], now=start + timedelta(minutes=15))
         assert ok is True
 
 
