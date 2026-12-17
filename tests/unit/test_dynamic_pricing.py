@@ -36,7 +36,8 @@ def _seed_event_user_seats(app, days_until_event, unit_price, seats, is_student=
             "VALUES (951, 'org335@test.com', 'hash', 'organizer', 1)"
         )
         user_id = db.execute(
-            "INSERT INTO users (email, password_hash, role, is_student) VALUES (?, 'hash', 'participant', ?)",
+            "INSERT INTO users (email, password_hash, role, is_student) "
+            "VALUES (?, 'hash', 'participant', ?)",
             (f"u335_{days_until_event}_{int(is_student)}_{unit_price}@test.com", int(is_student)),
         ).lastrowid
         db.execute(
