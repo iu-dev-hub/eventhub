@@ -1,0 +1,845 @@
+﻿-- EventHub: database schema
+--
+-- Bu dosya Sprint 2'de ekipler tarafÄ±ndan doldurulacaktÄ±r.
+--
+-- Kurallar:
+--   - Her ekip kendi tablolarÄ±nÄ± yazar; tablolarÄ±n sahibi yorum satÄ±rÄ±nda belirtilir.
+--   - Tablo ve sÃ¼tun adlarÄ± Ä°ngilizce, snake_case; tablo adlarÄ± Ã§oÄŸul (Ã¶r. tickets).
+--   - BaÅŸka ekibin tablosuna referans (FOREIGN KEY) veren tablolar, o ekiple
+--     Scrum of Scrums'ta konuÅŸularak tasarlanÄ±r ve docs/interface-contract.md'ye yazÄ±lÄ±r.
+--   - Bu dosya app/core/ altÄ±nda olduÄŸu iÃ§in deÄŸiÅŸiklikler Scrum Master'larÄ±n onayÄ±nÄ± gerektirir.
+--
+-- Ã–rnek biÃ§im:
+--
+--   -- Owner: team-events
+--   DROP TABLE IF EXISTS venues;
+--   CREATE TABLE venues (
+--       id        INTEGER PRIMARY KEY AUTOINCREMENT,
+--       name      TEXT    NOT NULL UNIQUE,
+--       capacity  INTEGER NOT NULL CHECK (capacity > 0)
+--   );
+
+-- Owner: team-events
+-- BR-2.1: Her salonun adÄ±, adresi ve kapasitesi vardÄ±r (salonlarÄ± yalnÄ±zca yÃ¶neticiler tanÄ±mlar).
+CREATE TABLE IF NOT EXISTS venues (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    name      TEXT    NOT NULL UNIQUE,
+    address   TEXT    NOT NULL,
+    capacity  INTEGER NOT NULL CHECK (capacity > 0)
+);
+
+-- Owner: team-tickets
+CREATE TABLE IF NOT EXISTS tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'reserved', -- reserved (beklemede), paid (aktif/Ã¶dendi), cancelled (iptal)
+    qr_code TEXT UNIQUE,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (event_id) REFERENCES events(id)
+);
+
+-- Owner: team-tickets
+-- BR-3.2: Etkinlik bekleme listesi
+CREATE TABLE IF NOT EXISTS waitlist (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    event_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, event_id)
+);
+
+-- Owner: team-tickets
+-- BR-3.4: Bekleme listesi teklifleri
+CREATE TABLE IF NOT EXISTS waitlist_offers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    event_id INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'accepted', 'declined', 'expired')),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at TEXT NOT NULL,
+    responded_at TEXT,
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (event_id) REFERENCES events(id)
+);
+
+-- Owner: team-tickets
+CREATE INDEX IF NOT EXISTS idx_waitlist_event_queue
+ON waitlist (event_id, created_at, id);
+
+CREATE INDEX IF NOT EXISTS idx_waitlist_offers_event_status
+ON waitlist_offers (event_id, status);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_waitlist_offers_pending_user
+ON waitlist_offers (event_id, user_id)
+WHERE status = 'pending';
+
+-- Owner: team-accounts
+-- NOT: Eskiden burada DROP TABLE IF EXISTS users vardÄ±. events.organizer_id -> users.id
+-- FK'si eklendiÄŸi iÃ§in (PRAGMA foreign_keys = ON) init-db tekrar Ã§alÄ±ÅŸtÄ±ÄŸÄ±nda events
+-- kayÄ±tlarÄ± varken bu DROP FOREIGN KEY hatasÄ± veriyordu; diÄŸer tablolar gibi IF NOT EXISTS yapÄ±ldÄ±.
+CREATE TABLE IF NOT EXISTS users (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    first_name     TEXT    NOT NULL DEFAULT '',
+    last_name      TEXT    NOT NULL DEFAULT '',
+    email          TEXT    NOT NULL UNIQUE,
+    password_hash  TEXT    NOT NULL,
+    role           TEXT    NOT NULL DEFAULT 'participant',
+    organizer_approved BOOLEAN NOT NULL DEFAULT 0,
+    is_student     BOOLEAN NOT NULL DEFAULT 0,
+    student_number TEXT    DEFAULT NULL,
+    notify_email   BOOLEAN NOT NULL DEFAULT 1,
+    avatar_url     TEXT    DEFAULT NULL,
+    created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL,
+    token_hash TEXT    NOT NULL UNIQUE,
+    expires_at TIMESTAMP NOT NULL,
+    used       BOOLEAN NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Owner: team-events
+-- TG-117 / PB-08: Etkinlikler. Yeni etkinlikler 'draft' olarak kaydedilir;
+-- organizer_id -> users.id: Product Owner kararÄ± ve Team Accounts yanÄ±tÄ±yla uyumlu.
+-- tickets.event_id -> events.id: Team Tickets ve Team Accounts tarafÄ±ndan teyit edildi.
+-- Draft kuralÄ±: draft (published olmayan) etkinliklerde bilet satÄ±ÅŸÄ± yapÄ±lmaz. Team Tickets
+-- bu kontrolÃ¼ kendi purchase_ticket servisine ekliyor (servis katmanÄ±; bu dosyanÄ±n kapsamÄ± dÄ±ÅŸÄ±).
+-- BR-1.5 (organizatÃ¶r yÃ¶netici onayÄ±) TG-118 kapsamÄ±nda ayrÄ±ca uygulanacaktÄ±r;
+-- onay mekanizmasÄ± bitene kadar taslak oluÅŸturma yalnÄ±zca rol kontrolÃ¼ne bÄ±rakÄ±lmamalÄ±dÄ±r.
+CREATE TABLE IF NOT EXISTS events (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    title        TEXT    NOT NULL,
+    category     TEXT    NOT NULL,
+    venue_id     INTEGER NOT NULL,
+    start_time   TEXT    NOT NULL,
+    end_time     TEXT    NOT NULL,
+    capacity     INTEGER NOT NULL CHECK (capacity > 0),
+    price        REAL    NOT NULL DEFAULT 0 CHECK (price >= 0),
+    status       TEXT    NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'cancelled')),
+    organizer_id INTEGER NOT NULL,
+    FOREIGN KEY (venue_id) REFERENCES venues(id),
+    FOREIGN KEY (organizer_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_events_organizer_id ON events(organizer_id);
+CREATE INDEX IF NOT EXISTS idx_events_status ON events(status);
+
+
+-- Owner: team-payments
+-- Koltuklar: etkinlik baÅŸÄ±na koltuk kodu benzersizdir.
+-- event_id iÃ§in FOREIGN KEY ÅŸimdilik yok: events tablosu henÃ¼z ÅŸemada tanÄ±mlÄ± deÄŸil.
+-- team-events tabloyu ekleyince interface-contract.md'ye yazÄ±lÄ±p FK eklenecek.
+CREATE TABLE IF NOT EXISTS seats (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id     INTEGER NOT NULL,
+    seat_code    TEXT    NOT NULL,
+    status       TEXT    NOT NULL DEFAULT 'available'
+                 CHECK (status IN ('available', 'locked', 'sold')),
+    locked_until TEXT,
+    UNIQUE (event_id, seat_code)
+);
+
+-- Owner: team-payments
+-- Ã–deme denemeleri: baÅŸarÄ±lÄ± ve baÅŸarÄ±sÄ±z hepsi tutulur (eski payment_logs yerine).
+-- KartÄ±n tamamÄ± ASLA saklanmaz, yalnÄ±zca son 4 hane.
+CREATE TABLE IF NOT EXISTS payments (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    amount     REAL,
+    card_last4 TEXT,
+    success    INTEGER NOT NULL CHECK (success IN (0, 1)),
+    message    TEXT    NOT NULL,
+    seats      TEXT    NOT NULL,  -- JSON metin: ["A1","A2"]
+    created_at TEXT    NOT NULL
+);
+
+-- Owner: team-payments
+-- Rezervasyonlar: baÅŸarÄ±lÄ± Ã¶demelerle iliÅŸkili rezervasyon kaydÄ±.
+-- idempotency_key benzersizdir (mÃ¼kerrer Ã¶deme/istek engelleme).
+CREATE TABLE IF NOT EXISTS reservations (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    payment_id      INTEGER NOT NULL,
+    event_id        INTEGER NOT NULL,
+    user_id         INTEGER,
+    idempotency_key TEXT UNIQUE,
+    ticket_code     TEXT UNIQUE,
+    status          TEXT NOT NULL DEFAULT 'confirmed'
+                    CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+    created_at      TEXT NOT NULL,
+    FOREIGN KEY (payment_id) REFERENCES payments(id)
+);
+
+-- Owner: team-payments
+-- Rezervasyon-Koltuk iliÅŸkisi: etkinlikte bir koltuk aynÄ± anda yalnÄ±zca tek bir rezervasyonda bulunabilir.
+CREATE TABLE IF NOT EXISTS reservation_seats (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    reservation_id INTEGER NOT NULL,
+    event_id       INTEGER NOT NULL,
+    seat_code      TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    FOREIGN KEY (reservation_id) REFERENCES reservations(id) ON DELETE CASCADE,
+    UNIQUE (event_id, seat_code)
+);
+"""Ã–deme saÄŸlayÄ±cÄ±sÄ± (Payment Gateway) adaptÃ¶rÃ¼ ve simÃ¼latÃ¶rÃ¼ (TG-148).
+
+GerÃ§ek Ã¶deme altyapÄ±sÄ± (Iyzico, Stripe vb.) entegrasyonu iÃ§in Provider / Adapter
+tasarÄ±m deseni sunar.
+"""
+
+import uuid
+from abc import ABC, abstractmethod
+
+
+class PaymentGateway(ABC):
+    """Harici Ã¶deme saÄŸlayÄ±cÄ±larÄ± iÃ§in temel soyut sÄ±nÄ±f."""
+
+    @abstractmethod
+    def charge(self, card_number: str, amount: float, currency: str = "TRY") -> dict:
+        """Ã–deme iÅŸlemini gerÃ§ekleÅŸtirir ve saÄŸlayÄ±cÄ± sonucunu dÃ¶ner."""
+        pass
+
+
+class SimulatedPaymentGateway(PaymentGateway):
+    """EventHub iÃ§in test ve simÃ¼lasyon Ã¶deme saÄŸlayÄ±cÄ±sÄ± adaptÃ¶rÃ¼."""
+
+    def charge(self, card_number: str, amount: float, currency: str = "TRY") -> dict:
+        sanitized = card_number.replace(" ", "").replace("-", "").strip()
+
+        if len(sanitized) != 16 or not sanitized.isdigit():
+            return {
+                "success": False,
+                "error_code": "INVALID_CARD",
+                "message": "GeÃ§ersiz kart",
+                "transaction_id": None,
+            }
+
+        if sanitized.endswith("4242"):
+            txn_id = f"TXN-{uuid.uuid4().hex[:10].upper()}"
+            return {
+                "success": True,
+                "error_code": None,
+                "message": "Ã–deme baÅŸarÄ±lÄ±",
+                "transaction_id": txn_id,
+                "amount": amount,
+                "currency": currency,
+            }
+
+        if sanitized.endswith("0000"):
+            return {
+                "success": False,
+                "error_code": "INSUFFICIENT_FUNDS",
+                "message": "Yetersiz bakiye",
+                "transaction_id": None,
+            }
+
+        return {
+            "success": False,
+            "error_code": "DECLINED",
+            "message": "GeÃ§ersiz kart",
+            "transaction_id": None,
+        }
+
+
+def get_payment_gateway() -> PaymentGateway:
+    """Aktif yapÄ±landÄ±rÄ±lmÄ±ÅŸ Ã¶deme saÄŸlayÄ±cÄ± adaptÃ¶rÃ¼nÃ¼ dÃ¶ner."""
+    return SimulatedPaymentGateway()
+"""Koltuk kilitleme ve Ã¶deme iÅŸ kurallarÄ± (SQLite Ã¼zerinden)."""
+
+import json
+import sqlite3
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from app.core.db import get_db
+from app.payments.gateway import get_payment_gateway
+
+# Koltuk kilidi sÃ¼resi (dakika)
+LOCK_MINUTES = 10
+
+# GeÃ§erli kart numarasÄ± uzunluÄŸu (BR-4.3)
+CARD_LENGTH = 16
+
+# Ä°stekte etkinlik numarasÄ± gelmezse kullanÄ±lÄ±r
+DEFAULT_EVENT_ID = 1
+
+# Eski kabul kriteri: log dosyasÄ± da oluÅŸmaya devam eder
+LOG_FILE = Path(__file__).resolve().parents[2] / "payment_logs.json"
+
+
+def _iso(moment):
+    """Tarihleri ISO metin olarak saklarÄ±z; metin olarak da doÄŸru sÄ±ralanÄ±r."""
+    return moment.isoformat(timespec="seconds")
+
+
+def _release_expired(db, now):
+    """SÃ¼resi dolan kilitleri serbest bÄ±rakÄ±r."""
+    db.execute(
+        "UPDATE seats SET status = 'available', locked_until = NULL "
+        "WHERE status = 'locked' AND locked_until <= ?",
+        (_iso(now),),
+    )
+
+
+def lock_seats(seats, event_id=DEFAULT_EVENT_ID, now=None):
+    """KoltuklarÄ± 10 dk kilitler.
+
+    BaÅŸarÄ±lÄ±ysa (True, None, bitiÅŸ_zamanÄ±), Ã§akÄ±ÅŸma varsa
+    (False, Ã§akÄ±ÅŸan_koltuklar, None) dÃ¶ner.
+    """
+    now = now or datetime.now()
+    expires = now + timedelta(minutes=LOCK_MINUTES)
+    db = get_db()
+
+    # BEGIN IMMEDIATE: yazma kilidini hemen alÄ±r, eÅŸ zamanlÄ± yarÄ±ÅŸ durumunda
+    # kilit alÄ±nÄ±ncaya kadar kÄ±sa sÃ¼reli tekrar dener.
+    import time
+
+    for attempt in range(5):
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            break
+        except sqlite3.OperationalError as e:
+            if "locked" in str(e).lower() and attempt < 4:
+                time.sleep(0.02 * (attempt + 1))
+                continue
+            raise
+    try:
+        _release_expired(db, now)
+
+        taken = []
+        for code in seats:
+            # Koltuk kaydÄ± yoksa oluÅŸtur, varsa dokunma
+            db.execute(
+                "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
+                (event_id, code),
+            )
+            row = db.execute(
+                "SELECT status FROM seats WHERE event_id = ? AND seat_code = ?",
+                (event_id, code),
+            ).fetchone()
+            if row["status"] != "available":
+                taken.append(code)
+
+        if taken:
+            # Bir koltuk bile doluysa hiÃ§birini kilitleme: iÅŸlemi geri al
+            db.rollback()
+            return False, taken, None
+
+        for code in seats:
+            db.execute(
+                "UPDATE seats SET status = 'locked', locked_until = ? "
+                "WHERE event_id = ? AND seat_code = ?",
+                (_iso(expires), event_id, code),
+            )
+        db.commit()
+        return True, None, expires
+    except sqlite3.Error:
+        # VeritabanÄ± hatasÄ±nda yarÄ±m iÅŸlem kalmasÄ±n, hata yukarÄ± iletilir
+        db.rollback()
+        raise
+
+
+def unlock_seats(seats, event_id=DEFAULT_EVENT_ID, now=None):
+    """Kilitli koltuklarÄ± manuel olarak serbest bÄ±rakÄ±r.
+
+    YalnÄ±zca 'locked' durumdaki koltuklar serbest bÄ±rakÄ±lÄ±r;
+    'sold' veya 'available' koltuklar deÄŸiÅŸtirilmez.
+
+    BaÅŸarÄ±lÄ±ysa (True, serbest_bÄ±rakÄ±lan_koltuklar) dÃ¶ner.
+    HiÃ§ 'locked' koltuk bulunamazsa (False, []) dÃ¶ner.
+    """
+    now = now or datetime.now()
+    db = get_db()
+
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        # Ã–nce sÃ¼resi dolan kilitleri serbest bÄ±rak
+        _release_expired(db, now)
+
+        released = []
+        for code in seats:
+            row = db.execute(
+                "SELECT status FROM seats WHERE event_id = ? AND seat_code = ?",
+                (event_id, code),
+            ).fetchone()
+            # YalnÄ±zca 'locked' olan koltuklar serbest bÄ±rakÄ±lÄ±r
+            if row is not None and row["status"] == "locked":
+                db.execute(
+                    "UPDATE seats SET status = 'available', locked_until = NULL "
+                    "WHERE event_id = ? AND seat_code = ?",
+                    (event_id, code),
+                )
+                released.append(code)
+
+        db.commit()
+        if released:
+            return True, released
+        return False, []
+    except sqlite3.Error:
+        db.rollback()
+        raise
+
+
+def get_seats_status(seats=None, event_id=DEFAULT_EVENT_ID, now=None):
+    """KoltuklarÄ±n gÃ¼ncel durumlarÄ±nÄ± dÃ¶ner.
+
+    SÃ¼resi dolan kilitler varsa sorgulamadan Ã¶nce serbest bÄ±rakÄ±lÄ±r.
+    `seats` None ise ilgili etkinliÄŸe ait kayÄ±tlÄ± tÃ¼m koltuklar dÃ¶ner.
+    `seats` liste ise listedeki her koltuk (kayÄ±t yoksa 'available' olarak eklenerek) dÃ¶ner.
+    """
+    now = now or datetime.now()
+    db = get_db()
+
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        _release_expired(db, now)
+
+        if seats is not None:
+            for code in seats:
+                db.execute(
+                    "INSERT OR IGNORE INTO seats (event_id, seat_code) VALUES (?, ?)",
+                    (event_id, code),
+                )
+            placeholders = ",".join("?" for _ in seats)
+            rows = db.execute(
+                f"SELECT seat_code, status, locked_until FROM seats "
+                f"WHERE event_id = ? AND seat_code IN ({placeholders}) "
+                f"ORDER BY seat_code",
+                [event_id, *seats],
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT seat_code, status, locked_until FROM seats "
+                "WHERE event_id = ? ORDER BY seat_code",
+                (event_id,),
+            ).fetchall()
+
+        db.commit()
+        return [
+            {
+                "seat_code": row["seat_code"],
+                "status": row["status"],
+                "locked_until": row["locked_until"],
+            }
+            for row in rows
+        ]
+    except sqlite3.Error:
+        db.rollback()
+        raise
+
+
+def _decide_payment(db, card_number, seats, event_id):
+    """Ã–deme kurallarÄ±nÄ± uygular, (success, message) dÃ¶ner.
+
+    Harici Ã¶deme saÄŸlayÄ±cÄ± gateway adaptÃ¶rÃ¼nÃ¼ kullanarak iÅŸlemi onaylar ve
+    baÅŸarÄ±lÄ±ysa koltuklarÄ± "sold" yapar. Commit iÅŸini Ã§aÄŸÄ±ran yapar.
+    """
+    gateway = get_payment_gateway()
+    charge_result = gateway.charge(card_number, amount=100)
+    if not charge_result["success"]:
+        return False, charge_result["message"]
+
+    sold = []
+    not_locked = []
+    for code in seats:
+        row = db.execute(
+            "SELECT status FROM seats WHERE event_id = ? AND seat_code = ?",
+            (event_id, code),
+        ).fetchone()
+        if row is not None and row["status"] == "sold":
+            sold.append(code)
+        elif row is None or row["status"] != "locked":
+            not_locked.append(code)
+
+    # SatÄ±lmÄ±ÅŸ koltuk ikinci kez satÄ±lamaz
+    if sold:
+        return False, "Koltuk zaten satÄ±lmÄ±ÅŸ"
+    # Ã–demeden Ã¶nce koltuk kilitli olmalÄ±
+    if not_locked:
+        return False, "Koltuk kilitli deÄŸil"
+
+    for code in seats:
+        db.execute(
+            "UPDATE seats SET status = 'sold', locked_until = NULL "
+            "WHERE event_id = ? AND seat_code = ?",
+            (event_id, code),
+        )
+    return True, charge_result["message"]
+
+
+_FAILED_ATTEMPTS = {}
+MAX_FAILED_ATTEMPTS = 5
+FAILED_WINDOW_SECONDS = 300
+
+
+def sanitize_card_number(raw_card: str) -> str:
+    """Kart numarasÄ±ndaki boÅŸluk ve tire karakterlerini temizler."""
+    if not isinstance(raw_card, str):
+        return ""
+    return raw_card.replace(" ", "").replace("-", "").strip()
+
+
+def check_rate_limit(client_id: str, now=None) -> bool:
+    """Belirli bir istemci iÃ§in art arda hatalÄ± deneme sayÄ±sÄ±nÄ± denetler."""
+    try:
+        from flask import current_app
+
+        if (
+            current_app
+            and current_app.config.get("TESTING")
+            and not current_app.config.get("ENABLE_RATE_LIMIT")
+        ):
+            return True
+    except RuntimeError:
+        pass
+
+    now = now or datetime.now()
+    cutoff = now - timedelta(seconds=FAILED_WINDOW_SECONDS)
+    attempts = [t for t in _FAILED_ATTEMPTS.get(client_id, []) if t > cutoff]
+    _FAILED_ATTEMPTS[client_id] = attempts
+    return len(attempts) < MAX_FAILED_ATTEMPTS
+
+
+def record_failed_attempt(client_id: str, now=None):
+    """HatalÄ± denemeyi hafÄ±zaya ekler."""
+    try:
+        from flask import current_app
+
+        if (
+            current_app
+            and current_app.config.get("TESTING")
+            and not current_app.config.get("ENABLE_RATE_LIMIT")
+        ):
+            return
+    except RuntimeError:
+        pass
+
+    now = now or datetime.now()
+    _FAILED_ATTEMPTS.setdefault(client_id, []).append(now)
+
+
+def reset_rate_limit(client_id: str):
+    """BaÅŸarÄ±lÄ± iÅŸlemde limit sayacÄ±nÄ± sÄ±fÄ±rlar."""
+    _FAILED_ATTEMPTS.pop(client_id, None)
+
+
+def clear_failed_attempts():
+    """TÃ¼m baÅŸarÄ±sÄ±z deneme kayÄ±tlarÄ±nÄ± temizler."""
+    _FAILED_ATTEMPTS.clear()
+
+
+def process_payment(
+    card_number,
+    amount,
+    seats,
+    event_id=DEFAULT_EVENT_ID,
+    user_id=None,
+    idempotency_key=None,
+    client_id="default_client",
+    now=None,
+):
+    """Sahte Ã¶deme. Her deneme (baÅŸarÄ±lÄ±/baÅŸarÄ±sÄ±z) payments tablosuna yazÄ±lÄ±r.
+
+    BaÅŸarÄ±lÄ± Ã¶demede tek bir transaction iÃ§inde reservation ve reservation_seats
+    kayÄ±tlarÄ± ve bilet bilgisi oluÅŸturulur.
+    idempotency_key verilmiÅŸse ve daha Ã¶nce kaydedilmiÅŸse mevcut rezervasyon dÃ¶ner.
+    """
+    now = now or datetime.now()
+    card_number = sanitize_card_number(card_number)
+
+    if not check_rate_limit(client_id, now):
+        return {
+            "success": False,
+            "message": "Ã‡ok fazla baÅŸarÄ±sÄ±z deneme, lÃ¼tfen daha sonra tekrar deneyin.",
+        }
+
+    db = get_db()
+
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        # Idempotency kontrolÃ¼: aynÄ± anahtar varsa tekrar Ã§ekim yapma
+        if idempotency_key:
+            existing = db.execute(
+                "SELECT r.id, r.event_id, r.ticket_code, r.created_at, p.amount, p.seats "
+                "FROM reservations r "
+                "JOIN payments p ON r.payment_id = p.id "
+                "WHERE r.idempotency_key = ?",
+                (idempotency_key,),
+            ).fetchone()
+            if existing:
+                db.rollback()
+                return {
+                    "success": True,
+                    "ticketId": existing["ticket_code"],
+                    "ticketCode": existing["ticket_code"],
+                    "reservationId": existing["id"],
+                    "eventId": existing["event_id"],
+                    "seats": json.loads(existing["seats"]),
+                    "createdAt": existing["created_at"],
+                    "idempotent": True,
+                }
+
+        _release_expired(db, now)
+        success, message = _decide_payment(db, card_number, seats, event_id)
+
+        # KartÄ±n tamamÄ±nÄ± saklamayÄ±z; yalnÄ±zca son 4 hane
+        last4 = card_number[-4:] if card_number.isdigit() else None
+        cursor = db.execute(
+            "INSERT INTO payments (amount, card_last4, success, message, seats, "
+            "created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (amount, last4, int(success), message, json.dumps(seats), _iso(now)),
+        )
+        payment_id = cursor.lastrowid
+
+        ticket_code = None
+        reservation_id = None
+        if success:
+            ticket_code = f"T{payment_id:05d}"
+            cursor_res = db.execute(
+                "INSERT INTO reservations (payment_id, event_id, user_id, "
+                "idempotency_key, ticket_code, status, created_at) "
+                "VALUES (?, ?, ?, ?, ?, 'confirmed', ?)",
+                (
+                    payment_id,
+                    event_id,
+                    user_id,
+                    idempotency_key,
+                    ticket_code,
+                    _iso(now),
+                ),
+            )
+            reservation_id = cursor_res.lastrowid
+
+            for code in seats:
+                db.execute(
+                    "INSERT INTO reservation_seats (reservation_id, event_id, "
+                    "seat_code, created_at) VALUES (?, ?, ?, ?)",
+                    (reservation_id, event_id, code, _iso(now)),
+                )
+
+        db.commit()
+    except sqlite3.Error:
+        db.rollback()
+        raise
+
+    _export_log(db)
+
+    if success:
+        reset_rate_limit(client_id)
+        return {
+            "success": True,
+            "ticketId": ticket_code,
+            "ticketCode": ticket_code,
+            "reservationId": reservation_id,
+            "eventId": event_id,
+            "seats": seats,
+            "createdAt": _iso(now),
+        }
+    record_failed_attempt(client_id, now)
+    return {"success": False, "message": message}
+
+
+def _export_log(db):
+    """payments tablosunu payment_logs.json dosyasÄ±na yazar (eski kabul kriteri)."""
+    rows = db.execute(
+        "SELECT created_at, seats, success, message FROM payments ORDER BY id"
+    ).fetchall()
+    logs = [
+        {
+            "tarih": row["created_at"],
+            "koltuklar": json.loads(row["seats"]),
+            "success": bool(row["success"]),
+            "mesaj": row["message"],
+        }
+        for row in rows
+    ]
+    LOG_FILE.write_text(json.dumps(logs, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _format_event_datetime(value) -> str:
+    """ISO tarih metnini arayÃ¼z iÃ§in gg.aa.yyyy ss:dd biÃ§imine Ã§evirir."""
+    if value is None or str(value).strip() == "":
+        return "Belirtilmedi"
+    try:
+        return datetime.fromisoformat(str(value)).strftime("%d.%m.%Y %H:%M")
+    except ValueError:
+        return str(value)
+
+
+def format_tl(amount: float) -> str:
+    """TutarÄ± TL biÃ§iminde metne Ã§evirir."""
+    numeric = float(amount)
+    if numeric.is_integer():
+        return f"{int(numeric)} TL"
+    return f"{numeric:.2f} TL"
+
+
+def build_order_summary(
+    seats,
+    event_id=DEFAULT_EVENT_ID,
+    event_title=None,
+    event_datetime=None,
+    seat_price=None,
+):
+    """Ã–deme sayfasÄ± sipariÅŸ Ã¶zeti iÃ§in etkinlik ve tutar bilgilerini hazÄ±rlar."""
+    clean_seats = [str(s).strip() for s in (seats or []) if str(s).strip()]
+    resolved_event_id = (
+        event_id
+        if isinstance(event_id, int) and not isinstance(event_id, bool) and event_id > 0
+        else DEFAULT_EVENT_ID
+    )
+
+    db = get_db()
+    row = db.execute(
+        "SELECT id, title, start_time, price FROM events WHERE id = ?",
+        (resolved_event_id,),
+    ).fetchone()
+
+    default_price = 150.0
+    if row is not None:
+        db_title = row["title"] or "EventHub EtkinliÄŸi"
+        db_datetime = _format_event_datetime(row["start_time"])
+        db_price = (
+            float(row["price"])
+            if row["price"] is not None and float(row["price"]) > 0
+            else default_price
+        )
+    else:
+        db_title = "EventHub EtkinliÄŸi"
+        db_datetime = "Belirtilmedi"
+        db_price = default_price
+
+    resolved_title = (
+        str(event_title).strip()
+        if event_title and str(event_title).strip()
+        else db_title
+    )
+    resolved_datetime = (
+        str(event_datetime).strip()
+        if event_datetime and str(event_datetime).strip()
+        else db_datetime
+    )
+
+    if seat_price is not None:
+        try:
+            parsed_price = float(seat_price)
+            resolved_price = parsed_price if parsed_price > 0 else db_price
+        except (TypeError, ValueError):
+            resolved_price = db_price
+    else:
+        resolved_price = db_price
+
+    total_amount = round(len(clean_seats) * resolved_price, 2)
+    return {
+        "event_id": resolved_event_id,
+        "event_title": resolved_title,
+        "event_datetime": resolved_datetime,
+        "seats": clean_seats,
+        "seat_price": resolved_price,
+        "seat_price_display": format_tl(resolved_price),
+        "total_amount": total_amount,
+        "total_amount_display": format_tl(total_amount),
+    }
+
+
+def get_user_tickets(user_id: int):
+    """KullanÄ±cÄ±nÄ±n satÄ±n aldÄ±ÄŸÄ± ve rezerve ettiÄŸi tÃ¼m biletleri dÃ¶ner."""
+    db = get_db()
+    rows = db.execute(
+        "SELECT r.id AS reservation_id, r.ticket_code, r.status, r.created_at, "
+        "r.event_id, p.amount, p.seats "
+        "FROM reservations r "
+        "LEFT JOIN payments p ON r.payment_id = p.id "
+        "WHERE r.user_id = ? "
+        "ORDER BY r.id DESC",
+        (user_id,),
+    ).fetchall()
+    tickets = []
+    for row in rows:
+        seats_data = json.loads(row["seats"]) if row["seats"] else []
+        tickets.append(
+            {
+                "reservation_id": row["reservation_id"],
+                "ticket_code": row["ticket_code"],
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "amount": row["amount"],
+                "event_id": row["event_id"],
+                "seats": seats_data,
+            }
+        )
+    return tickets
+"""BR-2.7: Events-owned cancellation service.
+
+Does not mutate tickets, reservations, payments or seats. Actual cancellation
+requires the events.status CHECK constraint to include 'cancelled'.
+"""
+
+import sqlite3
+
+from app.events import services
+
+_CANCELLATION_PERMISSION = (
+    "EtkinliÄŸi iptal etmek iÃ§in yÃ¶netici onaylÄ± etkinlik sahibi organizatÃ¶r olmalÄ±sÄ±nÄ±z."
+)
+
+
+def cancel_event(db, event_id, organizer_id):
+    """Cancel a published event without deleting any related records.
+
+    Returns (success, event_or_none, errors). Unauthorized operations raise
+    EventPermissionError, matching publish_event. An old schema safely rejects
+    cancellation, reporting that migration is needed.
+    """
+    if isinstance(event_id, bool) or not isinstance(event_id, int) or event_id < 1:
+        return False, None, ["GeÃ§ersiz etkinlik kimliÄŸi."]
+
+    if not services.is_approved_organizer(organizer_id, db):
+        raise services.EventPermissionError(_CANCELLATION_PERMISSION)
+
+    try:
+        event = services.get_event(db, event_id)
+        if event is None:
+            return False, None, ["Etkinlik bulunamadÄ±."]
+
+        if event["organizer_id"] != organizer_id:
+            raise services.EventPermissionError(_CANCELLATION_PERMISSION)
+
+        if event["status"] == "cancelled":
+            return False, None, ["Etkinlik zaten iptal edilmiÅŸ."]
+        if event["status"] != "published":
+            return False, None, ["YalnÄ±zca yayÄ±nlanmÄ±ÅŸ etkinlikler iptal edilebilir."]
+
+        # Important: SQL only updates Events-owned fields, never sells/refunds tickets.
+        cursor = db.execute(
+            "UPDATE events SET status = 'cancelled' "
+            "WHERE id = ? AND organizer_id = ? AND status = 'published'",
+            (event_id, organizer_id),
+        )
+        if cursor.rowcount != 1:
+            db.rollback()
+            return False, None, ["EtkinliÄŸin durumu deÄŸiÅŸti; iÅŸlemi yeniden deneyin."]
+
+        db.commit()
+        return True, services.get_event(db, event_id), []
+
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return (
+            False,
+            None,
+            [
+                "VeritabanÄ± ÅŸemasÄ± 'cancelled' durumunu desteklemiyor; "
+                "Events durum geÃ§iÅŸi uygulanmalÄ±dÄ±r."
+            ],
+        )
+    except sqlite3.Error:
+        db.rollback()
+        return False, None, ["Etkinlik iptal edilirken veritabanÄ± hatasÄ± oluÅŸtu."]
