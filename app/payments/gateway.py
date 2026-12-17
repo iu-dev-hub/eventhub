@@ -1,4 +1,4 @@
-﻿"""Ödeme sağlayıcısı (Payment Gateway) adaptörü ve simülatörü (TG-148, #334).
+"""Ödeme sağlayıcısı (Payment Gateway) adaptörü ve simülatörü (TG-148, #334).
 
 Gerçek ödeme altyapısı (Iyzico, Stripe vb.) entegrasyonu için Provider / Adapter
 tasarım deseni sunar.

@@ -227,3 +227,60 @@ def payment_page():
         payment_csrf_token=_payment_csrf_token(),
     )
 
+
+
+@bp.post("/api/tickets/cancel")
+def cancel_ticket_with_refund():
+    """BR-4.4: Katilimci bilet/rezervasyon iptali ve politika bazli iade."""
+    from app.payments import refunds
+
+    data = request.get_json(silent=True) or {}
+    reservation_id = data.get("reservationId") or data.get("reservation_id")
+    ticket_id = data.get("ticketId") or data.get("ticket_id")
+    idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
+    user_id = session.get("user_id") or data.get("userId") or data.get("user_id")
+
+    if reservation_id:
+        result = refunds.refund_reservation(
+            int(reservation_id),
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+    elif ticket_id:
+        result = refunds.refund_ticket(
+            int(ticket_id),
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+        )
+    else:
+        return jsonify({"success": False, "message": "reservationId veya ticketId gerekli"}), 400
+
+    status_code = {
+        "not_found": 404,
+        "forbidden": 403,
+        "invalid": 400,
+        "failed": 502,
+    }.get(result.get("status"), 200)
+    return jsonify(result), status_code
+
+
+@bp.post("/api/events/<int:event_id>/refunds")
+def trigger_event_refunds(event_id):
+    """BR-4.5: Iptal edilen etkinligin odenmis biletleri icin toplu %100 iade."""
+    from app.payments import refunds
+
+    summary = refunds.process_event_cancellation_refunds(event_id)
+    status_code = 200 if summary["failedCount"] == 0 else 207
+    return jsonify({"success": summary["failedCount"] == 0, **summary}), status_code
+
+
+@bp.get("/api/refunds")
+def get_refunds():
+    """Iade kayitlarini listeler."""
+    from app.payments import refunds
+
+    event_id = request.args.get("event_id", type=int)
+    reservation_id = request.args.get("reservation_id", type=int)
+    return jsonify(
+        {"success": True, "refunds": refunds.list_refunds(event_id, reservation_id)}
+    ), 200
