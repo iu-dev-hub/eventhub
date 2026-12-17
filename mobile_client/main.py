@@ -32,6 +32,7 @@ from mobile_client.models.event import Event
 from mobile_client.models.ticket import Ticket
 from mobile_client.services.auth_service import AuthResult, AuthService
 from mobile_client.services.checkout_service import CheckoutResult, CheckoutService
+from mobile_client.services.event_service import EventService
 from mobile_client.services.my_tickets_service import CancelTicketResult, MyTicketsService
 from mobile_client.services.participation_service import (
     ParticipationService,
@@ -78,6 +79,7 @@ def build_view_for_route(
     on_ticket_cancelled: Optional[Callable[[CancelTicketResult], None]] = None,
     on_back: Optional[Callable[[], None]] = None,
     venue_service: Optional[VenueService] = None,
+    event_service: Optional[EventService] = None,
 ) -> ft.View:
     """Verilen rotaya karşılık gelen sayfa görünümünü oluşturur."""
     normalized = normalize_route(route)
@@ -175,6 +177,7 @@ def build_view_for_route(
             on_done=on_back,
         )
     return build_events_view(
+        event_service=event_service,
         on_nav_change=on_nav_change,
         on_event_click=on_event_click,
     )
@@ -189,6 +192,7 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
     checkout_service = CheckoutService(participation_service=participation_service)
     my_tickets_service = MyTicketsService()
     venue_service = VenueService()
+    event_service = EventService()
     state = {
         "prefill_email": "",
         "prefs": None,
@@ -292,6 +296,7 @@ def main(page: ft.Page, auth_service: Optional[AuthService] = None) -> None:
                 on_ticket_cancelled=handle_ticket_cancelled,
                 on_back=lambda: render_route(ROUTE_EVENTS),
                 venue_service=venue_service,
+                event_service=event_service,
             )
         )
         page.update()
