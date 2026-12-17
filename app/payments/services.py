@@ -524,3 +524,125 @@ def get_user_tickets(user_id: int):
             }
         )
     return tickets
+
+
+def get_reservation_order_summary(reservation_id: int, event_id: int | None = None):
+    """#332: reservation_id ile sunucu tarafli siparis ozeti olusturur."""
+    db = get_db()
+    row = db.execute(
+        """
+        SELECT r.id AS reservation_id, r.event_id, r.user_id, r.ticket_code,
+               r.status AS reservation_status,
+               p.seats AS seats_json, p.amount AS payment_amount,
+               e.title AS event_title, e.start_time AS event_start_time, e.price AS event_price
+        FROM reservations r
+        LEFT JOIN payments p ON r.payment_id = p.id
+        LEFT JOIN events e ON r.event_id = e.id
+        WHERE r.id = ?
+        """,
+        (reservation_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    if event_id is not None and row["event_id"] != event_id:
+        return None
+
+    seats = json.loads(row["seats_json"]) if row["seats_json"] else []
+    quantity = len(seats) if seats else 1
+    unit_price = (
+        float(row["event_price"])
+        if row["event_price"] is not None and float(row["event_price"]) >= 0
+        else float(row["payment_amount"] or 0.0)
+    )
+    total_amount = round(unit_price * quantity, 2)
+
+    return {
+        "reservation_id": row["reservation_id"],
+        "ticket_code": row["ticket_code"],
+        "reservation_status": row["reservation_status"],
+        "event_id": row["event_id"],
+        "event_title": row["event_title"] or "EventHub Etkinliği",
+        "event_datetime": _format_event_datetime(row["event_start_time"]),
+        "seats": seats,
+        "quantity": quantity,
+        "seat_price": unit_price,
+        "seat_price_display": format_tl(unit_price),
+        "total_amount": total_amount,
+        "total_amount_display": format_tl(total_amount),
+    }
+
+
+def process_reservation_payment(
+    card_number,
+    reservation_id,
+    user_id=None,
+    idempotency_key=None,
+    client_id="default_client",
+    now=None,
+):
+    """#332: Koltuksuz rezervasyon tabanli odeme; tutar yalnizca sunucuda hesaplanir."""
+    now = now or datetime.now()
+    card_number = sanitize_card_number(card_number)
+
+    if not check_rate_limit(client_id, now):
+        return {
+            "success": False,
+            "message": "Çok fazla başarısız deneme, lütfen daha sonra tekrar deneyin.",
+        }
+
+    summary = get_reservation_order_summary(reservation_id)
+    if summary is None:
+        return {
+            "success": False,
+            "message": "Geçerli bir rezervasyon bulunamadı.",
+        }
+
+    server_amount = summary["total_amount"]
+    event_id = summary["event_id"]
+    seats = summary["seats"]
+
+    gateway = get_payment_gateway()
+    charge_result = gateway.charge(card_number, amount=server_amount)
+    success = bool(charge_result.get("success"))
+    message = charge_result.get("message", "Ödeme başarısız")
+
+    db = get_db()
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        last4 = card_number[-4:] if card_number.isdigit() else None
+        cursor = db.execute(
+            "INSERT INTO payments (amount, card_last4, success, message, seats, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (server_amount, last4, int(success), message, json.dumps(seats), _iso(now)),
+        )
+        payment_id = cursor.lastrowid
+        ticket_code = summary["ticket_code"] or f"T{payment_id:05d}"
+
+        if success:
+            db.execute(
+                "UPDATE reservations SET payment_id = ?, ticket_code = ?, status = 'confirmed' "
+                "WHERE id = ?",
+                (payment_id, ticket_code, reservation_id),
+            )
+        db.commit()
+    except sqlite3.Error:
+        db.rollback()
+        raise
+
+    _export_log(db)
+
+    if success:
+        reset_rate_limit(client_id)
+        return {
+            "success": True,
+            "ticketId": ticket_code,
+            "ticketCode": ticket_code,
+            "reservationId": reservation_id,
+            "eventId": event_id,
+            "seats": seats,
+            "quantity": summary["quantity"],
+            "amount": server_amount,
+            "createdAt": _iso(now),
+        }
+    record_failed_attempt(client_id, now)
+    return {"success": False, "message": message}
