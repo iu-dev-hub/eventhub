@@ -274,7 +274,16 @@ class AuthService:
         return None
 
     def restore_session(self, token: Optional[str], email: Optional[str]) -> bool:
-        """Lokal depolamadan okunan token ve e-posta ile oturumu geri yükler."""
+        """Lokal depolamadan okunan token veya sunucu oturumu ile kullanıcıyı geri yükler."""
+        if self.api_client is not None:
+            resp = self.api_client.get("/accounts/me")
+            if resp.ok and isinstance(resp.data, dict) and isinstance(resp.data.get("user"), dict):
+                user = dict_to_user(resp.data["user"])
+                self.current_token = token or f"session-{user.id}"
+                self.current_user = user
+                return True
+            if self.api_client.strict:
+                return False
         if not token or not email:
             return False
         try:
@@ -298,6 +307,20 @@ class AuthService:
 
     def get_pending_organizers(self) -> List[User]:
         """Onay bekleyen organizatör hesaplarını listeler (BR-1.5)."""
+        if self.api_client is not None:
+            resp = self.api_client.get("/api/admin/organizers")
+            if (
+                resp.ok
+                and isinstance(resp.data, dict)
+                and isinstance(resp.data.get("pending"), list)
+            ):
+                return [
+                    dict_to_user({**rec, "role": "organizer", "approved": False})
+                    for rec in resp.data["pending"]
+                    if isinstance(rec, dict) and "id" in rec
+                ]
+            if self.api_client.strict or not resp.fallback_needed:
+                return []
         pending: List[User] = []
         for record in self.load_users():
             user = dict_to_user(record)
@@ -307,6 +330,20 @@ class AuthService:
 
     def get_approved_organizers(self) -> List[User]:
         """Onaylanmış organizatör hesaplarını listeler (BR-1.5)."""
+        if self.api_client is not None:
+            resp = self.api_client.get("/api/admin/organizers")
+            if (
+                resp.ok
+                and isinstance(resp.data, dict)
+                and isinstance(resp.data.get("approved"), list)
+            ):
+                return [
+                    dict_to_user({**rec, "role": "organizer", "approved": True})
+                    for rec in resp.data["approved"]
+                    if isinstance(rec, dict) and "id" in rec
+                ]
+            if self.api_client.strict or not resp.fallback_needed:
+                return []
         approved: List[User] = []
         for record in self.load_users():
             user = dict_to_user(record)
@@ -327,6 +364,21 @@ class AuthService:
                 error_code="forbidden",
                 message="Bu işlem için yönetici (admin) yetkisi gereklidir.",
             )
+
+        if self.api_client is not None:
+            resp = self.api_client.post(f"/api/admin/organizers/{int(organizer_id)}/approve")
+            if resp.ok and isinstance(resp.data, dict) and resp.data.get("success") is not False:
+                return AuthResult(
+                    success=True,
+                    message=f"Organizatör (#{int(organizer_id)}) onaylandı.",
+                )
+            if self.api_client.strict or not resp.fallback_needed:
+                code = "not_found" if resp.status_code == 404 else "forbidden"
+                return AuthResult(
+                    success=False,
+                    error_code=code,
+                    message=resp.error or "Organizatör onaylanamadı.",
+                )
 
         try:
             users = self.load_users()

@@ -270,7 +270,7 @@ def build_admin_venue_view(
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
                 ft.Text(
-                    "Kayıtlı Salonlar (venues.json)",
+                    "Kayıtlı Salonlar",
                     size=16,
                     weight=ft.FontWeight.BOLD,
                     color=theme.colors.text_primary,

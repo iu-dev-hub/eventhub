@@ -38,7 +38,9 @@ class BackendApiClient:
         timeout: Optional[float] = None,
         enabled: Optional[bool] = None,
         opener: Optional[Any] = None,
+        strict: bool = False,
     ) -> None:
+        self.strict = bool(strict)
         env_url = os.getenv("EVENTHUB_API_URL", "").strip()
         raw_url = base_url if base_url is not None else (env_url or DEFAULT_API_BASE_URL)
         self.base_url = raw_url.rstrip("/")
@@ -85,12 +87,16 @@ class BackendApiClient:
     ) -> ApiResponse:
         """Backend'e JSON isteği gönderir; ağ/zaman aşımı hatalarında çökmez, fallback işaretler."""
         if not self.enabled or not self.base_url:
-            self.last_fallback_reason = "Canlı API devre dışı; yerel demo verisi kullanılıyor."
+            self.last_fallback_reason = (
+                "Sunucu adresi yapılandırılmamış."
+                if self.strict
+                else "Canlı API devre dışı; yerel demo verisi kullanılıyor."
+            )
             return ApiResponse(
                 ok=False,
                 status_code=0,
                 error=self.last_fallback_reason,
-                fallback_needed=True,
+                fallback_needed=not self.strict,
             )
 
         url = self._build_url(path, params=params)
@@ -117,13 +123,15 @@ class BackendApiClient:
                 parsed = self._parse_json(raw_text)
                 if parsed is None:
                     self.last_fallback_reason = (
-                        "Sunucudan beklenmeyen yanıt alındı; yerel veriye geçildi."
+                        "Sunucudan beklenmeyen yanıt alındı."
+                        if self.strict
+                        else "Sunucudan beklenmeyen yanıt alındı; yerel veriye geçildi."
                     )
                     return ApiResponse(
                         ok=False,
                         status_code=status,
                         error=self.last_fallback_reason,
-                        fallback_needed=True,
+                        fallback_needed=not self.strict,
                     )
                 self.last_fallback_reason = ""
                 return ApiResponse(ok=200 <= status < 300, status_code=status, data=parsed)
@@ -132,9 +140,9 @@ class BackendApiClient:
             status = int(getattr(exc, "code", 500))
             raw_text = exc.read().decode("utf-8", errors="replace") if exc.fp else ""
             parsed = self._parse_json(raw_text)
-            err_msg = self._extract_error_message(parsed, status)
-            # 404/405 (uç nokta henüz yok) ve 5xx sunucu hatalarında fallback uygulanır.
-            needs_fallback = status in (404, 405) or status >= 500
+            err_msg = self._extract_error_message(parsed, status, strict=self.strict)
+            # strict=True iken yerel mock veriye asla düşülmez.
+            needs_fallback = (not self.strict) and (status in (404, 405) or status >= 500)
             if needs_fallback:
                 self.last_fallback_reason = err_msg
             return ApiResponse(
@@ -147,14 +155,16 @@ class BackendApiClient:
 
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             self.last_fallback_reason = (
-                "Sunucuya bağlanılamadı veya istek zaman aşımına uğradı; "
+                "Sunucuya bağlanılamadı veya istek zaman aşımına uğradı."
+                if self.strict
+                else "Sunucuya bağlanılamadı veya istek zaman aşımına uğradı; "
                 "yerel demo verisiyle devam ediliyor."
             )
             return ApiResponse(
                 ok=False,
                 status_code=0,
                 error=self.last_fallback_reason,
-                fallback_needed=True,
+                fallback_needed=not self.strict,
             )
 
     def get(
@@ -191,16 +201,24 @@ class BackendApiClient:
             return None
 
     @staticmethod
-    def _extract_error_message(parsed: Any, status_code: int) -> str:
+    def _extract_error_message(parsed: Any, status_code: int, *, strict: bool = False) -> str:
         if isinstance(parsed, dict):
             for key in ("error", "message"):
                 val = parsed.get(key)
                 if isinstance(val, str) and val.strip():
                     return val.strip()
         if status_code >= 500:
-            return "Sunucu geçici olarak yanıt veremiyor; yerel veriye geçildi."
+            return (
+                "Sunucu geçici olarak yanıt veremiyor."
+                if strict
+                else "Sunucu geçici olarak yanıt veremiyor; yerel veriye geçildi."
+            )
         if status_code in (404, 405):
-            return "İlgili API uç noktası sunucuda henüz hazır değil; yerel veriye geçildi."
+            return (
+                "İlgili API uç noktası bulunamadı."
+                if strict
+                else "İlgili API uç noktası sunucuda henüz hazır değil; yerel veriye geçildi."
+            )
         return f"İstek sunucu tarafından reddedildi (HTTP {status_code})."
 
 

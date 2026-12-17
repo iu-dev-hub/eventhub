@@ -158,7 +158,7 @@ class EventService:
         return events
 
     def load_all_events(self) -> List[Event]:
-        """Önce backend API'den etkinlikleri dener, hata/eksik uç noktada events.json'a düşer."""
+        """Backend API'den etkinlikleri alır; strict=True iken yerel mock JSON'a asla düşmez."""
         self.last_fallback_message = ""
         if self.api_client is not None:
             resp = self.api_client.get("/api/events")
@@ -167,10 +167,12 @@ class EventService:
                 if isinstance(raw_items, list):
                     return self._parse_event_list(raw_items)
                 self.last_fallback_message = (
-                    "Sunucudan beklenmeyen etkinlik listesi formatı alındı; yerel veriye geçildi."
+                    "Sunucudan beklenmeyen etkinlik listesi formatı alındı."
                 )
             elif resp.fallback_needed or not resp.ok:
                 self.last_fallback_message = resp.error
+            if self.api_client.strict:
+                return []
 
         if not self.events_json_path.exists():
             return []
@@ -183,7 +185,7 @@ class EventService:
         return self._parse_event_list(raw_list)
 
     def get_event_by_id(self, event_id: int) -> Optional[Event]:
-        """Tekil etkinliği önce GET /events/<id> (JSON) üzerinden alır, yoksa fallback kullanır."""
+        """Tekil etkinliği GET /events/<id> (JSON) üzerinden alır; strict modda mock'a düşmez."""
         self.last_fallback_message = ""
         if self.api_client is not None:
             resp = self.api_client.get(f"/events/{int(event_id)}")
@@ -196,6 +198,8 @@ class EventService:
                 return None
             else:
                 self.last_fallback_message = resp.error
+            if self.api_client.strict:
+                return None
 
         for ev in self.load_all_events():
             if ev.id == int(event_id):

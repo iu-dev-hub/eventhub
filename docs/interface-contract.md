@@ -660,9 +660,14 @@ Sahibi `team-mobile`. Mobil uygulama (`mobile_client/services/`) tüm iş kurall
 - `POST /api/auth/login` (ve `/accounts/login`): `app.accounts.services.authenticate_user` servisine delege eder; oturum kurar ve `200 OK` (`{"message", "user"}`) veya `401` döner.
 - `POST /api/auth/register` (ve `/accounts/register`): `app.accounts.services.register_user` servisine delege eder (`admin` rolü `403`, mükerrer e-posta `409`, doğrulama hatası `400`).
 
-### 5.2 Etkinlik, Koltuk ve Ödeme Uç Noktaları (`BR-5.1`, `BR-5.3`, `BR-5.4`)
+### 5.2 Etkinlik, Salon, Bilet, Ödeme ve Yönetici Uç Noktaları (`BR-5.1`, `BR-5.3`, `BR-5.4`)
 
 - `GET /api/events` (`?q=&category=&date=`): `app.events.services.search_events` servisine delege eder; katılımcı ve misafirlere yalnızca `published` etkinlikleri `200 OK` `{"events": [...]}` olarak döner.
-- `POST /api/seats/lock`, `POST /api/payment/pay`, `GET /api/tickets/my-tickets`: Bölüm 4'teki Payments sözleşmesini kullanır.
+- `GET /api/events/<int:event_id>/tickets`: Etkinliğin veritabanındaki aktif bilet ve kalan kontenjanını döner.
+- `GET /api/venues` ve `POST /api/venues` (`@role_required("admin")`): `app.events.services.get_all_venues` ve `create_venue` servislerine delege eder (`BR-2.1`).
+- `GET /api/tickets`, `POST /api/tickets/free`, `POST /api/tickets/<int:ticket_id>/cancel` (`@login_required`): Gerçek SQLite `tickets` tablosundan kullanıcının biletlerini listeler, ücretsiz bilet oluşturur ve iptal eder (`BR-3.4`, `BR-4.6`).
+- `GET /api/admin/organizers`, `POST /api/admin/organizers/<int:user_id>/approve`, `POST /api/admin/organizers/<int:user_id>/revoke` (`@role_required("admin")`): `Accounts` organizatör onay servislerine delege eder (`BR-1.5`).
+- `POST /api/seats/lock`, `GET /api/seats/status`, `POST /api/payment/pay`: Bölüm 4'teki Payments sözleşmesini kullanır.
+- **Canlı Çalışma Kuralı:** `mobile_client/main.py`, tüm 6 servis arasında tek bir `BackendApiClient(strict=True)` oturumu paylaşır; çalışma zamanında yerel mock JSON dosyalarına düşülmez.
 
 

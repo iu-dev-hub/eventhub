@@ -177,6 +177,7 @@ class ParticipationService:
         seats_json_path: Optional[Path] = None,
         tickets_json_path: Optional[Path] = None,
         api_client: Optional[BackendApiClient] = None,
+        event_service: Optional[EventService] = None,
     ) -> None:
         has_custom = any(
             p is not None
@@ -203,7 +204,7 @@ class ParticipationService:
         self.tickets_json_path = (
             Path(tickets_json_path) if tickets_json_path else base_dir / "tickets.json"
         )
-        self.event_service = EventService(
+        self.event_service = event_service or EventService(
             events_json_path=self.events_json_path,
             api_client=self.api_client,
         )
@@ -227,7 +228,29 @@ class ParticipationService:
             json.dump(payload, file, ensure_ascii=False, indent=2)
 
     def get_venue_by_id(self, venue_id: int) -> Dict[str, Any]:
-        """venues.json içinden salon bilgisini döndürür (BR-2.1, BR-2.2)."""
+        """Sunucu API'si (/api/venues) veya yerel JSON'dan salon bilgisini döndürür (BR-2.1)."""
+        if self.api_client is not None:
+            resp = self.api_client.get("/api/venues")
+            if (
+                resp.ok
+                and isinstance(resp.data, dict)
+                and isinstance(resp.data.get("venues"), list)
+            ):
+                for item in resp.data["venues"]:
+                    if isinstance(item, dict) and int(item.get("id", -1)) == int(venue_id):
+                        return {
+                            "id": int(item["id"]),
+                            "name": str(item.get("name", "Bilinmeyen Salon")),
+                            "address": str(item.get("address", "")),
+                            "capacity": int(item.get("capacity", 0)),
+                        }
+            if self.api_client.strict:
+                return {
+                    "id": int(venue_id),
+                    "name": f"Salon #{venue_id}",
+                    "address": "Belirtilmedi",
+                    "capacity": 0,
+                }
         for item in self._read_json_list(self.venues_json_path):
             if isinstance(item, dict) and int(item.get("id", -1)) == int(venue_id):
                 return {
@@ -245,6 +268,26 @@ class ParticipationService:
 
     def get_event_seats(self, event_id: int, now: Optional[datetime] = None) -> List[Seat]:
         """Etkinlik koltuklarını çeker ve süresi dolan kilitleri serbest bırakır (BR-3.5)."""
+        if self.api_client is not None:
+            resp = self.api_client.get("/api/seats/status", params={"event_id": int(event_id)})
+            if resp.ok and isinstance(resp.data, dict) and isinstance(resp.data.get("seats"), list):
+                remote_seats: List[Seat] = []
+                for idx, item in enumerate(resp.data["seats"], start=1):
+                    if not isinstance(item, dict) or not item.get("seat_code"):
+                        continue
+                    remote_seats.append(
+                        Seat(
+                            id=int(item.get("id", idx)),
+                            event_id=int(event_id),
+                            seat_code=str(item["seat_code"]),
+                            status=str(item.get("status", "available")),
+                            locked_until=item.get("locked_until"),
+                        )
+                    )
+                return sorted(remote_seats, key=lambda s: s.seat_code)
+            if self.api_client.strict:
+                return []
+
         raw_seats = self._read_json_list(self.seats_json_path)
         seats: List[Seat] = []
         for item in raw_seats:
@@ -269,7 +312,25 @@ class ParticipationService:
         return sorted(seats, key=lambda s: s.seat_code)
 
     def get_event_tickets(self, event_id: int) -> List[Ticket]:
-        """tickets.json ve oturum içi rezervasyonlardan etkinliğin biletlerini döndürür."""
+        """Sunucu API'si (/api/events/<id>/tickets) veya yerel JSON'dan biletleri döner."""
+        if self.api_client is not None:
+            resp = self.api_client.get(f"/api/events/{int(event_id)}/tickets")
+            if (
+                resp.ok
+                and isinstance(resp.data, dict)
+                and isinstance(resp.data.get("tickets"), list)
+            ):
+                remote_tickets: List[Ticket] = []
+                for item in resp.data["tickets"]:
+                    if isinstance(item, dict) and "id" in item:
+                        try:
+                            remote_tickets.append(dict_to_ticket(item))
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                return remote_tickets
+            if self.api_client.strict:
+                return []
+
         raw_tickets = self._read_json_list(self.tickets_json_path)
         tickets: List[Ticket] = []
         seen_ids: Set[int] = set()
@@ -304,23 +365,54 @@ class ParticipationService:
         now: Optional[datetime] = None,
     ) -> Optional[EventDetail]:
         """Etkinlik ID'si ile konum, tarih, açıklama, katılımcı sayısı ve koltukları döndürür."""
-        raw_events = self._read_json_list(self.events_json_path)
         target_raw: Optional[Dict[str, Any]] = None
-        for item in raw_events:
-            if isinstance(item, dict) and int(item.get("id", -1)) == int(event_id):
-                target_raw = item
-                break
+        event: Optional[Event] = None
 
-        if target_raw is None:
-            return None
+        if self.api_client is not None:
+            event = self.event_service.get_event_by_id(int(event_id))
+            if event is None and self.api_client.strict:
+                return None
 
-        all_events = self.event_service.load_all_events()
-        event = next((ev for ev in all_events if ev.id == int(event_id)), None)
         if event is None:
-            return None
+            raw_events = self._read_json_list(self.events_json_path)
+            for item in raw_events:
+                if isinstance(item, dict) and int(item.get("id", -1)) == int(event_id):
+                    target_raw = item
+                    break
+
+            if target_raw is None:
+                return None
+
+            all_events = self.event_service.load_all_events()
+            event = next((ev for ev in all_events if ev.id == int(event_id)), None)
+            if event is None:
+                return None
 
         venue = self.get_venue_by_id(event.venue_id)
         seats = self.get_event_seats(event.id, now=now)
+        if self.api_client is not None and event.capacity > 0:
+            existing_codes = {s.seat_code for s in seats}
+            default_limit = min(event.capacity, 20)
+            generated: List[Seat] = list(seats)
+            next_idx = len(generated) + 1
+            for row_letter in ("A", "B"):
+                for num in range(1, 11):
+                    if len(generated) >= default_limit:
+                        break
+                    code = f"{row_letter}{num}"
+                    if code not in existing_codes:
+                        generated.append(
+                            Seat(
+                                id=next_idx,
+                                event_id=event.id,
+                                seat_code=code,
+                                status="available",
+                                locked_until=None,
+                            )
+                        )
+                        existing_codes.add(code)
+                        next_idx += 1
+            seats = sorted(generated, key=lambda s: s.seat_code)
         tickets = self.get_event_tickets(event.id)
 
         active_ticket_count = sum(1 for t in tickets if t.status in ACTIVE_TICKET_STATUSES)
@@ -335,7 +427,7 @@ class ParticipationService:
 
         sales_closed = is_event_sales_closed(event, now=now)
 
-        raw_desc = str(target_raw.get("description", "")).strip()
+        raw_desc = str(target_raw.get("description", "")).strip() if target_raw else ""
         description = (
             raw_desc
             if raw_desc
@@ -427,6 +519,8 @@ class ParticipationService:
         for code in cleaned_codes:
             seat = seat_map.get(code)
             if seat is None:
+                if self.api_client is not None:
+                    continue
                 return False, f"Geçersiz koltuk kodu: {code}.", "INVALID_SEAT"
             if seat.status != "available":
                 return (
@@ -472,12 +566,30 @@ class ParticipationService:
         if self.api_client is not None:
             lock_resp = self.api_client.post(
                 "/api/seats/lock",
-                json_body={"seats": cleaned_codes},
+                json_body={"seats": cleaned_codes, "eventId": int(event_id)},
             )
             if lock_resp.ok and isinstance(lock_resp.data, dict):
                 expires_at = lock_resp.data.get("expiresAt")
                 if isinstance(expires_at, str) and expires_at.strip():
                     locked_until_str = expires_at.strip()
+                if self.api_client.strict:
+                    pricing = calculate_price_summary(
+                        detail.event,
+                        seat_count=len(cleaned_codes),
+                        is_student=is_student,
+                        now=now,
+                    )
+                    return ReservationResult(
+                        success=True,
+                        message=(
+                            "Koltuklarınız 15 dakika süreyle ayrıldı. "
+                            "Ödeme ekranına yönlendiriliyorsunuz."
+                        ),
+                        reserved_seats=cleaned_codes,
+                        locked_until=locked_until_str,
+                        redirect_route=ROUTE_PAYMENT,
+                        total_price=pricing["final_total"],
+                    )
             elif not lock_resp.fallback_needed:
                 return ReservationResult(
                     success=False,
@@ -569,6 +681,21 @@ class ParticipationService:
             return False, "Bilet satışı kapandığı için bekleme listesine katılamazsınız."
         if not detail.is_full:
             return False, "Etkinlikte boş kontenjan mevcut, doğrudan koltuk seçebilirsiniz."
+
+        if self.api_client is not None:
+            resp = self.api_client.post(
+                "/tickets/waitlist",
+                json_body={"event_id": int(event_id), "user_id": int(user_id)},
+            )
+            if resp.ok:
+                msg = (
+                    str(resp.data.get("message"))
+                    if isinstance(resp.data, dict) and resp.data.get("message")
+                    else "Bekleme listesine eklendiniz."
+                )
+                return True, msg
+            if self.api_client.strict or not resp.fallback_needed:
+                return False, resp.error or "Bekleme listesine eklenemedi."
 
         waitlist_users = self._waitlist.setdefault(int(event_id), set())
         if int(user_id) in waitlist_users:

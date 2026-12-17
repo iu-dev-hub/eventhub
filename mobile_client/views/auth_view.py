@@ -203,13 +203,9 @@ def build_login_view(
                     controls=[go_register_button],
                 ),
                 ft.Text(
-                    "Demo: users.json içindeki e-posta veya admin ile giriş yapabilirsiniz\n"
-                    "Admin: admin\n"
-                    "Organizatör: ahmet@igdir.edu.tr\n"
-                    "Katılımcı: ayse@igdir.edu.tr\n"
-                    "Katılımcı: mehmet@igdir.edu.tr\n"
-                    "Organizatör: fatma@igdir.edu.tr\n"
-                    "(şifre '1234' hatalı kabul edilir).",
+                    "EventHub sunucu hesabınızla giriş yapabilirsiniz.\n"
+                    "Örnek hesaplar (seed-db): admin@eventhub.local, "
+                    "organizer@eventhub.local, student@eventhub.local, user@eventhub.local",
                     size=11,
                     color=DEFAULT_THEME.colors.text_secondary,
                     text_align=ft.TextAlign.CENTER,

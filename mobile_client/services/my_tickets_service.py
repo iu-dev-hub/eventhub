@@ -17,6 +17,7 @@ from mobile_client.core.constants import (
     TICKET_STATUSES,
 )
 from mobile_client.models.ticket import Ticket
+from mobile_client.services.api_client import BackendApiClient, resolve_optional_api_client
 from mobile_client.services.event_service import DEFAULT_API_DIR, parse_iso_datetime
 from mobile_client.services.participation_service import dict_to_ticket
 
@@ -77,13 +78,21 @@ def calculate_refund_percentage(
 
 
 class MyTicketsService:
-    """Mock JSON veya gelecekteki backend servisi için modüler Biletlerim servisi."""
+    """Backend API (/api/tickets) ve birim testler için yerel JSON destekli Biletlerim servisi."""
 
-    def __init__(self, api_dir: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        api_dir: Optional[Path] = None,
+        api_client: Optional[BackendApiClient] = None,
+    ) -> None:
         base_dir = Path(api_dir) if api_dir else DEFAULT_API_DIR
         self.tickets_json_path = base_dir / "tickets.json"
         self.events_json_path = base_dir / "events.json"
         self.venues_json_path = base_dir / "venues.json"
+        self.api_client = resolve_optional_api_client(
+            api_client=api_client,
+            has_custom_local_path=api_dir is not None,
+        )
         self._status_overrides: Dict[int, str] = {}
 
     def _read_json_list(self, path: Path) -> List[Dict[str, Any]]:
@@ -144,8 +153,49 @@ class MyTicketsService:
             can_cancel=can_cancel,
         )
 
+    def _build_remote_display_item(self, item: Dict[str, Any]) -> TicketDisplayItem:
+        ticket = dict_to_ticket(item)
+        is_active = ticket.status in ACTIVE_STATUSES
+        can_cancel = ticket.status in ACTIVE_STATUSES
+        status_label = TICKET_STATUSES.get(ticket.status, ticket.status.capitalize())
+        return TicketDisplayItem(
+            ticket=ticket,
+            event_title=str(item.get("event_title") or f"Etkinlik #{ticket.event_id}"),
+            event_category=str(item.get("event_category") or "Genel"),
+            event_start_time=str(item.get("event_start_time") or ""),
+            venue_name=str(item.get("venue_name") or "Belirtilmedi"),
+            status_label=status_label,
+            price=float(item.get("price") or 0.0),
+            is_active=is_active,
+            can_cancel=can_cancel,
+        )
+
     def get_user_tickets(self, user_id: Optional[int] = None) -> Dict[str, List[TicketDisplayItem]]:
         """Kullanıcının biletlerini 'active' ve 'past' (geçmiş/iptal) olarak gruplar."""
+        if self.api_client is not None:
+            resp = self.api_client.get("/api/tickets")
+            if (
+                resp.ok
+                and isinstance(resp.data, dict)
+                and isinstance(resp.data.get("tickets"), list)
+            ):
+                active_items: List[TicketDisplayItem] = []
+                past_items: List[TicketDisplayItem] = []
+                for item in resp.data["tickets"]:
+                    if not isinstance(item, dict) or "id" not in item:
+                        continue
+                    try:
+                        display_item = self._build_remote_display_item(item)
+                    except (KeyError, TypeError, ValueError):
+                        continue
+                    if display_item.is_active:
+                        active_items.append(display_item)
+                    else:
+                        past_items.append(display_item)
+                return {"active": active_items, "past": past_items}
+            if self.api_client.strict or not resp.fallback_needed:
+                return {"active": [], "past": []}
+
         raw_tickets = self._read_json_list(self.tickets_json_path)
         events_map = self._load_events_map()
         venues_map = self._load_venues_map()
@@ -211,6 +261,32 @@ class MyTicketsService:
         refund_pct = calculate_refund_percentage(detail.event_start_time, now=now)
         refund_amount = round(detail.price * (refund_pct / 100.0), 2)
         new_status = "cancelled"
+
+        if self.api_client is not None:
+            resp = self.api_client.post(f"/api/tickets/{int(ticket_id)}/cancel")
+            if resp.ok and isinstance(resp.data, dict) and resp.data.get("success") is not False:
+                if refund_pct > 0 and detail.price > 0:
+                    msg = (
+                        f"Biletiniz iptal edildi. %{refund_pct} "
+                        f"({refund_amount:.2f} TL) iade uygulanacaktır."
+                    )
+                else:
+                    msg = str(resp.data.get("message") or "Biletiniz iptal edildi.")
+                return CancelTicketResult(
+                    success=True,
+                    message=msg,
+                    ticket_id=int(ticket_id),
+                    refund_percentage=refund_pct,
+                    refund_amount=refund_amount,
+                    new_status=new_status,
+                )
+            if self.api_client.strict or not resp.fallback_needed:
+                return CancelTicketResult(
+                    success=False,
+                    message=resp.error or "Bilet iptal edilemedi.",
+                    ticket_id=int(ticket_id),
+                    new_status=detail.ticket.status,
+                )
 
         self._status_overrides[int(ticket_id)] = new_status
         if persist:
