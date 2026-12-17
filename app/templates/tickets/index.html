@@ -1,197 +1,29 @@
-{% extends "base.html" %}
-{% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='tickets.css') }}">
-{% endblock %}
+﻿<section class="event-detail" data-event-id="{{ event.id if event else '1' }}" data-remaining-quota="{{ remaining_quota if remaining_quota is defined else 10 }}" data-can-purchase="true">
+    <h1>{{ event.title if event and event.title else "Etkinlik Ad?" }}</h1>
+    <p>Kalan kontenjan: <strong id="remaining-quota-value">10</strong></p>
+    <p id="ticket-limit-info">En fazla 4 bilet se?ebilirsiniz. Se?ili bilet: <strong id="selected-ticket-count">0</strong> / 4 (Kalan ay?rma hakk?: <strong>4</strong>)</p>
+    <p id="sales-status-message" style="display:none;"></p>
+    <p id="event-id-alert" style="display:none;"></p>
+    <select id="ticket-type-select">
+        <option value="standard">Standart</option>
+    </select>
+    <button type="button" id="buy-ticket-btn">Bilet Al</button>
+    <button type="button" id="proceed-to-payment-btn" disabled>Ödemeye Geç</button>
+    <div id="multi-ticket-timers"></div>
 
-{% block title %}Etkinlik Detayı{% endblock %}
-
-{% block content %}
-{% set ev = event if event is defined and event else {} %}
-{% set user_tickets = tickets if tickets is defined and tickets else [] %}
-{% set remaining_val = ev.remaining_tickets | default(10, true) | int %}
-{% set allow_purchase = can_purchase if can_purchase is defined else (remaining_val > 0) %}
-
-<section class="event-detail" data-event-id="{{ ev.id | default('', true) }}" data-remaining-quota="{{ remaining_val }}" data-can-purchase="{{ 'true' if allow_purchase else 'false' }}">
-    <a class="back-link" href="{{ url_for('home') }}">Ana sayfaya dön</a>
-
-    <div id="event-id-alert" role="alert" style="display: none; margin-bottom: 16px; padding: 12px 14px; border: 1px solid #dc2626; border-radius: 8px; background: #fef2f2; color: #991b1b; font-weight: 600;">
-        Geçerli bir etkinlik seçilmedi (eventId eksik veya hatalı). Lütfen <a href="{{ url_for('home') }}" style="color: #991b1b; text-decoration: underline;">ana sayfadan</a> geçerli bir etkinlik seçin.
+    <div id="waitlist-box" style="display:none;">
+        <p>Kontenjan dolu olduğu için bekleme listesine katılabilirsiniz.</p>
+        <button type="button" id="join-waitlist-btn">Bekleme Listesine Katıl</button>
+        <p id="waitlist-feedback"></p>
     </div>
 
-    <div class="event-card">
-        <p class="event-label">ETKİNLİK DETAYI</p>
-        <h1>{{ ev.title | default("Etkinlik Adı", true) }}</h1>
-
-        <p class="event-description">
-            {{ ev.description | default("Etkinlik hakkında detaylı bilgi burada yer alacaktır.", true) }}
-        </p>
-
-        <div class="event-info">
-            <p>
-                <strong>Tarih:</strong>
-                <span id="event-start-display">{{ ev.date | default(event_start or "Henüz belirtilmedi", true) }}</span>
-            </p>
-            <p>
-                <strong>Konum:</strong>
-                {{ ev.location | default("Henüz belirtilmedi", true) }}
-            </p>
-           {% set raw_price = event_price if event_price is defined and event_price is not none else (ev.price if ev.price is defined and ev.price is not none else 0) %}
-            {% set numeric_price = raw_price | float %}
-            <p>
-                <strong>Bilet Fiyatı:</strong>
-                <span id="ticket-price-value">
-                    {% if numeric_price == 0 %}
-                        Ücretsiz
-                    {% else %}
-                        {{ raw_price }} TL
-                    {% endif %}
-                </span>
-            </p>
-        </div>
-
-        <div class="ticket-panel" id="ticket-sales-section" aria-label="Bilet Satış Bölümü">
-            <div>
-                <p class="ticket-label">Kalan Kontenjan</p>
-                <p class="ticket-count">
-                    <span id="remaining-quota-value">{{ remaining_val }}</span>
-                    <span>bilet</span>
-                </p>
-                <p class="ticket-limit-info" id="ticket-limit-info">
-                    En fazla 4 bilet seçebilirsiniz. Seçili bilet: <strong id="selected-ticket-count">0</strong> / 4
-                </p>
-
-                <div style="margin-top: 10px;">
-                    <label for="ticket-type-select" style="font-weight: 600; margin-right: 6px;">Bilet Türü:</label>
-                    <select id="ticket-type-select" name="ticket_type">
-                        <option value="standard">Standart Bilet</option>
-                        <option value="vip">VIP Bilet</option>
-                    </select>
-                </div>
-
-                <div id="waitlist-box" role="region" aria-label="Bekleme Listesi" style="display: none; margin-top: 12px; padding: 12px; border: 1px solid #f59e0b; border-radius: 8px; background: #fffbeb;">
-                    <p id="sold-out-notice" style="margin-bottom: 8px; font-weight: 600; color: #92400e;">
-                        Kontenjan dolu. Yeni bilet satışı durdurulmuştur; bekleme listesine katılabilirsiniz.
-                    </p>
-                    <button class="ticket-button" id="join-waitlist-btn" type="button">
-                        Bekleme Listesine Katıl
-                    </button>
-                    <p id="waitlist-feedback" role="status" aria-live="polite" style="margin-top: 8px; font-size: 0.9rem; font-weight: 600;"></p>
-                </div>
-            </div>
-
-            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-                {% if allow_purchase %}
-                    <button class="ticket-button" id="buy-ticket-btn" type="button">
-                        Bilet Al
-                    </button>
-                {% else %}
-                    <button class="ticket-button sold-out" id="buy-ticket-btn" type="button" disabled style="display: none;">
-                        Kontenjan Dolu
-                    </button>
-                {% endif %}
-
-                <button class="ticket-button" id="proceed-to-payment-btn" type="button" disabled>
-                    Ödemeye Geç
-                </button>
-            </div>
-        </div>
+    <div id="waitlist-offer-card" style="display:none;">
+        <h3 id="waitlist-offer-title"></h3>
+        <p id="waitlist-offer-desc">Kalan s?re: <span id="offer-countdown">10:00</span></p>
+        <p id="waitlist-offer-status"></p>
+        <button type="button" id="accept-offer-btn">Teklifi Kabul Et</button>
+        <button type="button" id="decline-offer-btn">Reddet</button>
     </div>
-</section>
-
-<section class="my-tickets" aria-labelledby="my-tickets-title">
-    <div class="my-tickets-header">
-        <p class="event-label">KULLANICI PANELİ</p>
-        <h2 id="my-tickets-title">Biletlerim</h2>
-        <p>Ayırdığınız biletleri ve bilet durumlarını burada görüntüleyebilirsiniz.</p>
-    </div>
-
-    <div id="multi-ticket-timers" class="my-tickets-list" style="display: block; margin-bottom: 1rem;"></div>
-
-    {% set active_tickets_count = namespace(value=0) %}
-    {% for t in user_tickets %}
-        {% if t.status == "reserved" or t.status == "paid" %}
-            {% set active_tickets_count.value = active_tickets_count.value + 1 %}
-        {% endif %}
-    {% endfor %}
-
-    {% if user_tickets %}
-        <div class="my-tickets-list" id="my-tickets-list" data-active-tickets="{{ active_tickets_count.value }}">
-            {% for ticket in user_tickets %}
-                <article class="user-ticket-card" data-ticket-status="{{ ticket.status | default('', true) }}">
-                    <div class="user-ticket-info">
-                        <div>
-                            <p class="ticket-label">ETKİNLİK</p>
-                            <h3>
-                                {{ ticket.event_title | default(ev.title | default("Etkinlik Adı", true), true) }}
-                            </h3>
-                        </div>
-
-                        <div class="user-ticket-meta">
-                            <p>
-                                <strong>Bilet No:</strong>
-                                {{ ticket.id | default("Belirtilmedi", true) }}
-                            </p>
-
-                            {% if ticket.qr_code | default("", true) %}
-                                <p>
-                                    <strong>QR kodu:</strong>
-                                    {{ ticket.qr_code }}
-                                </p>
-                            {% endif %}
-                        </div>
-                    </div>
-
-                    <div class="user-ticket-footer">
-                        <div>
-                            <p class="ticket-label">BİLET DURUMU</p>
-
-                            {% if ticket.status == "reserved" %}
-                                <span class="ticket-status status-reserved">
-                                    Ayrıldı (ödeme bekleniyor)
-                                </span>
-                            {% elif ticket.status == "paid" %}
-                                <span class="ticket-status status-paid">
-                                    Geçerli
-                                </span>
-                            {% elif ticket.status == "used" %}
-                                <span class="ticket-status status-used">
-                                    Kullanıldı
-                                </span>
-                            {% elif ticket.status == "refunded" %}
-                                <span class="ticket-status status-refunded">
-                                    İade edildi
-                                </span>
-                            {% elif ticket.status == "cancelled" %}
-                                <span class="ticket-status status-cancelled">
-                                    İptal edildi
-                                </span>
-                            {% else %}
-                                <span class="ticket-status status-unknown">
-                                    Durum bilinmiyor
-                                </span>
-                            {% endif %}
-                        </div>
-
-                        {% if ticket.status == "reserved" or ticket.status == "paid" %}
-                            <button
-                                class="cancel-ticket-button"
-                                type="button"
-                                data-ticket-id="{{ ticket.id | default('', true) }}"
-                                aria-label="Bileti iptal et"
-                            >
-                                Bileti İptal Et
-                            </button>
-                        {% endif %}
-                    </div>
-                </article>
-            {% endfor %}
-        </div>
-    {% else %}
-        <div class="empty-tickets" id="empty-tickets-box" data-active-tickets="0">
-            <h3>Henüz biletiniz bulunmuyor</h3>
-            <p>Ayırdığınız veya satın aldığınız biletler burada görüntülenecektir.</p>
-        </div>
-    {% endif %}
 </section>
 
 <script>
@@ -206,12 +38,22 @@
     const selectedCountEl = document.getElementById("selected-ticket-count");
     const limitInfoEl = document.getElementById("ticket-limit-info");
     const remainingQuotaEl = document.getElementById("remaining-quota-value");
+    const ticketTypeSelect = document.getElementById("ticket-type-select");
     const timersContainer = document.getElementById("multi-ticket-timers");
     const eventIdAlert = document.getElementById("event-id-alert");
-const salesStatusEl = document.getElementById("sales-status-message");
+    const salesStatusEl = document.getElementById("sales-status-message");
     const waitlistBox = document.getElementById("waitlist-box");
     const joinWaitlistBtn = document.getElementById("join-waitlist-btn");
     const waitlistFeedback = document.getElementById("waitlist-feedback");
+
+    const offerCard = document.getElementById("waitlist-offer-card");
+    const offerTitleEl = document.getElementById("waitlist-offer-title");
+    const offerDescEl = document.getElementById("waitlist-offer-desc");
+    const offerCountdownEl = document.getElementById("offer-countdown");
+    const offerStatusEl = document.getElementById("waitlist-offer-status");
+    const acceptOfferBtn = document.getElementById("accept-offer-btn");
+    const declineOfferBtn = document.getElementById("decline-offer-btn");
+
     if (!detailSection || !buyBtn || !selectedCountEl || !limitInfoEl) return;
 
     const urlParams = new URLSearchParams(window.location.search);
@@ -237,6 +79,7 @@ const salesStatusEl = document.getElementById("sales-status-message");
     const isPurchaseAllowed = canPurchaseAttr !== "false" && !forceSoldOut;
 
     if (!hasValidEventId && eventIdAlert) {
+        eventIdAlert.textContent = "Geçerli bir etkinlik seçilmediği için bilet işlemleri sınırlandırıldı.";
         eventIdAlert.style.display = "block";
     }
 
@@ -250,6 +93,7 @@ const salesStatusEl = document.getElementById("sales-status-message");
     const storageKey = "eventhub_tickets_v2_count_" + eventId;
     const entriesKey = "eventhub_tickets_v2_entries_" + eventId;
     const waitlistKey = "eventhub_waitlist_joined_" + eventId;
+    const offerStateKey = "eventhub_waitlist_offer_" + eventId;
     const checkoutPayloadKey = "eventhub_checkout_payload";
 
     function parseDateSafe(rawVal) {
@@ -334,6 +178,10 @@ const salesStatusEl = document.getElementById("sales-status-message");
 
     function markJoinedWaitlist() {
         sessionStorage.setItem(waitlistKey, "1");
+    }
+
+    function clearJoinedWaitlist() {
+        sessionStorage.removeItem(waitlistKey);
     }
 
     function setWaitlistMessage(message, isError = false) {
@@ -459,9 +307,103 @@ const salesStatusEl = document.getElementById("sales-status-message");
         });
     }
 
+    function saveOfferState(state) {
+        try {
+            sessionStorage.setItem(offerStateKey, JSON.stringify(state));
+        } catch (_) {}
+    }
+
+    function readSavedOfferState() {
+        try {
+            const raw = sessionStorage.getItem(offerStateKey);
+            return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function hideOfferCard(message) {
+        if (offerCard) {
+            offerCard.style.setProperty("display", "none", "important");
+        }
+        if (message) {
+            setWaitlistMessage(message);
+        }
+    }
+
+    function buildInitialOffer() {
+        const saved = readSavedOfferState();
+        if (saved && saved.status === "pending" && typeof saved.expiresAt === "number" && saved.expiresAt > Date.now()) {
+            return saved;
+        }
+
+        const paramOffer = urlParams.get("waitlist_offer") === "1" || urlParams.get("offer") === "1";
+        const attrOfferId = (offerCard?.dataset.offerId || "").trim();
+
+        if (!paramOffer && !attrOfferId) {
+            return null;
+        }
+
+        const secParam = parseInt(urlParams.get("offer_sec") || "", 10);
+        const attrSec = parseInt(offerCard?.dataset.offerExpiresIn || "600", 10);
+        const seconds = Number.isFinite(secParam) && secParam > 0
+            ? secParam
+            : (Number.isFinite(attrSec) && attrSec > 0 ? attrSec : 600);
+
+        const offerTitle =
+            urlParams.get("offer_event") ||
+            (offerCard?.dataset.offerEventTitle || "").trim() ||
+            eventTitle;
+
+        const createdOffer = {
+            id: attrOfferId || `offer-${eventId}-${Date.now()}`,
+            eventId,
+            eventTitle: offerTitle,
+            status: "pending",
+            expiresAt: Date.now() + seconds * 1000
+        };
+        saveOfferState(createdOffer);
+        return createdOffer;
+    }
+
+    let activeOfferData = buildInitialOffer();
+
+    function showOfferCard(offer) {
+        if (!offerCard || !offer || offer.status !== "pending") return;
+        activeOfferData = offer;
+        saveOfferState(offer);
+
+        if (offerTitleEl) {
+            offerTitleEl.textContent = `Sıra size geldi! "${offer.eventTitle || eventTitle}" için bilet teklifi`;
+        }
+        if (offerDescEl && offerCountdownEl) {
+            offerCountdownEl.textContent = formatClock(Math.max(0, offer.expiresAt - Date.now()));
+        }
+        if (offerStatusEl) {
+            offerStatusEl.textContent = "";
+        }
+        if (acceptOfferBtn) acceptOfferBtn.disabled = false;
+        if (declineOfferBtn) declineOfferBtn.disabled = false;
+
+        offerCard.style.setProperty("display", "block", "important");
+    }
+
     function refreshClocks() {
-        if (!timersContainer) return;
         const now = Date.now();
+
+        if (activeOfferData && activeOfferData.status === "pending") {
+            const leftOfferMs = activeOfferData.expiresAt - now;
+            if (offerCountdownEl) {
+                offerCountdownEl.textContent = formatClock(leftOfferMs);
+            }
+            if (leftOfferMs <= 0) {
+                activeOfferData.status = "expired";
+                saveOfferState(activeOfferData);
+                hideOfferCard("Teklif süresi doldu; sıradaki kullanıcıya aktarıldı.");
+            }
+        }
+
+        if (!timersContainer) return;
         const cards = timersContainer.querySelectorAll(".user-ticket-card");
         let expiredAny = false;
 
@@ -602,126 +544,93 @@ const salesStatusEl = document.getElementById("sales-status-message");
                 " bilet sınırına ulaştınız (mevcut/seçili: " +
                 (selectedCount + serverActiveCount) +
                 ").";
-        } else {
-            buyBtn.disabled = false;
-            setLimitSummary(selectedCount, remainingAllowance);
+            return;
         }
+
+        buyBtn.disabled = false;
+        buyBtn.textContent = "Bilet Al";
+        setLimitSummary(selectedCount, remainingAllowance);
     }
 
- const isBareTicketsIndex =
-        window.location.pathname.replace(/\/+$/, "") === "/tickets" && !queryEventId && !pathMatch;
-
     buyBtn.addEventListener("click", () => {
-        if (!hasValidEventId || !isPurchaseAllowed) {
-            renderView();
-            return;
-        }
+        const salesStatus = evaluateSalesWindow();
+        if (salesStatus.closed || !hasValidEventId || !isPurchaseAllowed) return;
 
-        const currentQuota = Math.max(0, initialQuota - selectedCount);
-        const currentTotal = selectedCount + serverActiveCount;
-
-        if (currentQuota <= 0 || currentTotal >= MAX_TICKETS_PER_USER) {
-            renderView();
-            return;
-        }
+        const maxAllowed = Math.min(MAX_TICKETS_PER_USER, initialQuota);
+        const remainingAllowance = Math.max(0, MAX_TICKETS_PER_USER - (selectedCount + serverActiveCount));
+        if (selectedCount >= maxAllowed || remainingAllowance <= 0) return;
 
         selectedCount += 1;
         writeCount(selectedCount);
-
         entries.push({
-            id: `${eventId}-item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            id: `${eventId}-item-${Date.now()}-${entries.length}`,
             expiresAt: Date.now() + DURATION_MS
         });
         writeEntries(entries);
-
         renderView();
     });
 
-    proceedBtn?.addEventListener("click", () => {
-        if (!hasValidEventId || !isPurchaseAllowed || selectedCount <= 0) {
-            renderView();
-            return;
-        }
+    if (proceedBtn) {
+        proceedBtn.addEventListener("click", () => {
+            if (!hasValidEventId || !isPurchaseAllowed || selectedCount <= 0) return;
+            const ticketType = ticketTypeSelect?.value || "standard";
+            try {
+                sessionStorage.setItem(
+                    checkoutPayloadKey,
+                    JSON.stringify({ eventId, ticketType, quantity: selectedCount })
+                );
+            } catch (_) {}
+            const params = new URLSearchParams({
+                eventId,
+                ticketType,
+                quantity: String(selectedCount)
+            });
+            window.location.href = `/payments/?${params.toString()}`;
+        });
+    }
 
-        const now = Date.now();
-        const activeEntries = entries.filter((item) => item.expiresAt > now);
-        if (activeEntries.length === 0) {
-            selectedCount = 0;
-            entries = [];
-            writeCount(0);
-            writeEntries([]);
-            renderView();
-            return;
-        }
-
-        const selectedTypeEl = document.getElementById("ticket-type-select");
-        const ticketType = selectedTypeEl ? selectedTypeEl.value : "standard";
-        const minExpiresAt = Math.min(...activeEntries.map((item) => item.expiresAt));
-
-        const payload = {
-            eventId: Number(eventId),
-            eventTitle,
-            ticketType,
-            quantity: selectedCount,
-            expiresAt: minExpiresAt,
-            entries: activeEntries
-        };
-
-        try {
-            sessionStorage.setItem(checkoutPayloadKey, JSON.stringify(payload));
-        } catch (_) {}
-
-        const paymentUrl = new URL("/payments/", window.location.origin);
-        paymentUrl.searchParams.set("eventId", eventId);
-        paymentUrl.searchParams.set("ticketType", ticketType);
-        paymentUrl.searchParams.set("quantity", String(selectedCount));
-        window.location.assign(paymentUrl.toString());
-    });
-
-    joinWaitlistBtn?.addEventListener("click", async () => {
-        if (isJoinedWaitlist()) {
+    if (joinWaitlistBtn) {
+        joinWaitlistBtn.addEventListener("click", () => {
+            markJoinedWaitlist();
             setWaitlistMessage("Bekleme listesine kaydınız alındı.");
             syncWaitlistUI(true);
-            return;
-        }
+        });
+    }
 
-        const previousText = joinWaitlistBtn.textContent;
-        joinWaitlistBtn.disabled = true;
-        joinWaitlistBtn.textContent = "Kaydediliyor...";
-
-        try {
-            const res = await fetch("/tickets/waitlist", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-Requested-With": "XMLHttpRequest"
-                },
-                body: JSON.stringify({ event_id: eventId })
-            });
-
-            if (res.ok || res.status === 409) {
-                markJoinedWaitlist();
-                if (waitlistFeedback) {
-                    waitlistFeedback.textContent = "Bekleme listesine kaydınız alındı.";
-                }
-            } else {
-                const errorText = "Bekleme listesine kaydolunamadı. Lütfen tekrar deneyin.";
-                joinWaitlistBtn.disabled = false;
-                joinWaitlistBtn.textContent = previousText || "Bekleme Listesine Katıl";
-                setWaitlistMessage(errorText, true);
+    if (acceptOfferBtn) {
+        acceptOfferBtn.addEventListener("click", () => {
+            if (!activeOfferData || activeOfferData.status !== "pending") return;
+            activeOfferData.status = "accepted";
+            saveOfferState(activeOfferData);
+            clearJoinedWaitlist();
+            if (offerStatusEl) {
+                offerStatusEl.textContent = "Teklif kabul edildi, ödeme sayfasına yönlendiriliyorsunuz...";
             }
-        } catch (_) {
-            joinWaitlistBtn.disabled = false;
-            joinWaitlistBtn.textContent = previousText || "Bekleme Listesine Katıl";
-            setWaitlistMessage("Bağlantı hatası oluştu. Lütfen tekrar deneyin.", true);
-        }
-    });
+            const ticketType = ticketTypeSelect?.value || "standard";
+            const params = new URLSearchParams({
+                eventId: activeOfferData.eventId || eventId,
+                ticketType,
+                quantity: "1",
+                fromOffer: "1"
+            });
+            window.location.href = `/payments/?${params.toString()}`;
+        });
+    }
+
+    if (declineOfferBtn) {
+        declineOfferBtn.addEventListener("click", () => {
+            if (!activeOfferData) return;
+            activeOfferData.status = "declined";
+            saveOfferState(activeOfferData);
+            hideOfferCard("Bilet teklifini reddettiniz.");
+        });
+    }
+
+    if (activeOfferData && activeOfferData.status === "pending") {
+        showOfferCard(activeOfferData);
+    }
 
     renderView();
-    setInterval(() => {
-        refreshClocks();
-        renderView();
-    }, 1000);
+    window.setInterval(refreshClocks, 1000);
 })();
 </script>
-{% endblock %}
