@@ -535,8 +535,6 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 
 ## 3. Tickets
 
-> Sahibi: team-tickets
-
 ### 3.1 Bilet Veri Modeli
 
 | Alan | Tip | Açıklama |
@@ -554,6 +552,116 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 - Bilet `paid` ise `used` yapılır ve giriş kaydı oluşturulur.
 - Daha önce `used` veya geçersiz biletler reddedilir.
 - Aynı QR kodun tekrar kullanımı engellenir.
+
+### 3.3 Bekleme Listesi Teklif Yönetimi (BR-3.4)
+
+> Durum: PARTIAL — Temel teklif yönetimi servisleri ve API uç noktaları geliştirildi.
+> Ortak kontenjan, ödeme entegrasyonu, güvenlik ve zaman aşımı
+> politikası için ekip koordinasyonu devam etmektedir.
+> Aşağıdaki API sözleşmesi ekip onayına sunulan taslaktır.
+
+#### Bekleme Listesi Veri Modeli (`waitlist`)
+
+| Alan | Tip | Açıklama |
+|------|-----|----------|
+| id | INTEGER | Birincil anahtar |
+| user_id | INTEGER | Kullanıcı referansı |
+| event_id | INTEGER | Etkinlik referansı |
+| created_at | TEXT | Bekleme listesine katılma zamanı |
+
+- Kullanıcı aynı etkinliğin bekleme listesine bir kez katılabilir.
+- Sıralama `created_at ASC, id ASC` üzerinden yapılır.
+
+#### Teklif Veri Modeli (`waitlist_offers`)
+
+| Alan | Tip | Açıklama |
+|------|-----|----------|
+| id | INTEGER | Birincil anahtar |
+| user_id | INTEGER | Teklif sahibi |
+| event_id | INTEGER | Etkinlik referansı |
+| status | TEXT | pending / accepted / declined / expired |
+| created_at | TEXT | Teklif oluşturulma zamanı |
+| expires_at | TEXT | Teklifin sona erme zamanı |
+| responded_at | TEXT | Teklifin sonuçlanma zamanı |
+
+#### API Uç Noktaları
+
+| Uç Nokta | Yöntem | Açıklama |
+|----------|--------|----------|
+| `/tickets/offers` | GET | Oturum sahibinin aktif tekliflerini listeler. |
+| `/tickets/offers/<int:offer_id>/accept` | POST | Teklifi kabul eder. |
+| `/tickets/offers/<int:offer_id>/decline` | POST | Teklifi reddeder. |
+
+#### Yetkilendirme
+
+- Accounts modülünün `login_required` dekoratörü kullanılır.
+- Kullanıcı kimliği `g.user_id` üzerinden alınır.
+- İstemciden gönderilen kullanıcı kimliği kullanılmaz.
+- Kullanıcı yalnızca kendisine ait teklifleri görüntüleyebilir
+  ve sonuçlandırabilir.
+
+#### Başarı Yanıtları
+
+- Teklif listeleme: `200 {"offers": [...]}`.
+- Teklif kabulü: `200 {"message": "...", "ticket_id": <id>}`.
+- Teklif reddi: `200 {"message": "..."}`.
+
+Teklif listeleme yanıtındaki her kayıt `id`, `event_id`,
+`user_id`, `status`, `created_at` ve `expires_at` alanlarını içerir.
+
+#### Hata Yanıtları
+
+- `401`: Oturum açılmamış.
+- `409`: Teklif bulunamadı, teklif aktif değil, teklifin
+  süresi dolmuş veya iş kuralı ihlali oluşmuş.
+- Hata biçimi: `{"error": "<mesaj>"}`.
+
+#### İş Kuralları
+
+- Aktif bilet iptal edildiğinde boşalan kontenjan için
+  bekleme listesindeki ilk uygun kullanıcıya teklif oluşturulur.
+- Teklif reddedildiğinde veya süresi dolduğunda sıradaki
+  uygun kullanıcıya yeni teklif oluşturulur.
+- Ücretsiz etkinliklerde teklif kabul edildiğinde bilet
+  oluşturulur ve kullanıcı bekleme listesinden çıkarılır.
+- Ücretli etkinliklerde ödeme yapılmadan bilet oluşturulmaz.
+- Sonuçlandırılmış teklifler tekrar kullanılamaz.
+- Teklif oluşturma, kabul, ret ve sıra devri işlemlerinde
+  veri bütünlüğü transaction ile korunur.
+- Tarih ve saat değerleri UTC olarak saklanır.
+
+#### Kontenjan Koruması
+
+- `get_remaining_capacity(event_id)` mevcut fiziksel
+  kontenjan hesabını korur.
+- `count_pending_waitlist_offers(event_id)` sonuçlandırılmamış
+  tekliflerin sayısını döndürür.
+- `get_available_capacity(event_id)` fiziksel kalan kontenjandan
+  bekleyen teklif haklarını çıkarır.
+- Normal bilet satın alma ve rezervasyon işlemleri satışa açık
+  kontenjan üzerinden gerçekleştirilir.
+- Teklif sahibi kendisine ayrılan fiziksel kontenjanı kullanır.
+- Süresi dolmuş ancak henüz işlenmemiş teklifler de sıra devri
+  tamamlanana kadar kontenjandan düşülür.
+- Teklif zaman aşımı, teklif API istekleri ve normal bilet
+  satın alma isteği sırasında kontrol edilir.
+- Kontenjan koruması Tickets modülüyle sınırlıdır.
+  Payments ile birleşik kontenjan hesabı açık entegrasyon kararıdır.
+
+#### Açık Entegrasyon Kararları
+
+| Konu | Sorumlu | Durum |
+|------|---------|-------|
+| Teklif geçerlilik süresi | PO | Geçici olarak 15 dakika uygulanmaktadır. |
+| Ortak kontenjan ve teklif hakkının korunması | Tickets / Payments | Açık karar. |
+| Ücretli etkinliklerde teklif kabulü | Tickets / Payments | Ödeme entegrasyonu bekleniyor. |
+| Otomatik zaman aşımı | PO / SM | Şu anda teklif API istekleri sırasında işlenmektedir. |
+| POST uç noktalarının CSRF koruması | Accounts / Tickets / SM | Açık karar. |
+| API adresleri ve yanıt sözleşmesi | Tickets / Frontend / Tester | Ekip onayı bekleniyor. |
+
+Ortak kontenjan ve ödeme entegrasyonu için Bölüm 2.6
+ve Bölüm 4 kapsamındaki mevcut kararlar geçerlidir.
+
 
 ## 4. Payments
 
