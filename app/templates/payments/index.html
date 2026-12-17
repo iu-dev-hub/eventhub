@@ -166,7 +166,7 @@
   </div>
 
   <!-- Başarılı Ödeme Ekranı -->
-  <div id="payment-success-card" class="card border-success payment-card d-none mb-4">
+  <div id="payment-success-card" class="card border-success payment-card d-none mb-4" tabindex="-1">
     <div class="card-header bg-success text-white fw-bold">
       İşlem Başarılı
     </div>
@@ -179,6 +179,10 @@
           <strong id="success-ticket-id">-</strong>
         </li>
         <li class="list-group-item d-flex justify-content-between gap-2 flex-wrap">
+          <span>Rezervasyon No:</span>
+          <strong id="success-reservation-id">-</strong>
+        </li>
+        <li class="list-group-item d-flex justify-content-between gap-2 flex-wrap">
           <span>Rezerve Edilen Koltuklar:</span>
           <strong id="success-seats">-</strong>
         </li>
@@ -189,7 +193,7 @@
       </ul>
       <div class="d-flex gap-2 flex-wrap">
         <a href="{{ url_for('home') }}" class="btn btn-outline-success">Ana Sayfa</a>
-        <a href="{{ url_for('tickets.index') }}" class="btn btn-success">Biletlerime Git</a>
+        <a id="go-my-tickets-btn" href="{{ url_for('tickets.my_tickets') }}" class="btn btn-success">Biletlerime Git</a>
       </div>
     </div>
   </div>
@@ -233,6 +237,9 @@
             <span>Toplam Tutar:</span>
             <span id="total-amount">{{ summary.total_amount_display }}</span>
           </div>
+          <button type="button" id="release-seats-btn" class="btn btn-outline-secondary btn-sm w-100 mt-3">
+            Koltukları Değiştir / Vazgeç
+          </button>
         </div>
       </aside>
     </div>
@@ -345,8 +352,116 @@
   const SEAT_PRICE = {{ summary.seat_price | tojson }};
   const SERVER_SEATS = {{ summary.seats | tojson }};
   const IS_ODEME_ROUTE = {{ is_odeme_route | default(false) | tojson }};
+  const CURRENT_USER_ID = {{ current_user_id | default(none) | tojson }};
+  const PAYMENT_CSRF_TOKEN = {{ payment_csrf_token | default("") | tojson }};
   const SEAT_PAGE_URL = {{ url_for('tickets.index') | tojson }};
   const STORAGE_KEY = "selectedSeats";
+
+  class ApiError extends Error {
+    constructor(status, message, data = null) {
+      super(message);
+      this.name = "ApiError";
+      this.status = status;
+      this.data = data;
+    }
+  }
+
+  function mapHttpErrorMessage(status, data) {
+    const serverMsg = data && (data.message || data.error);
+    if (serverMsg) return serverMsg;
+    if (status === 400) return "Gönderilen ödeme bilgileri eksik veya geçersiz.";
+    if (status === 401 || status === 403) return "Bu işlem için oturum açmanız veya yetkiniz olması gerekir.";
+    if (status === 404) return "İstenen ödeme servisi bulunamadı.";
+    if (status === 409) return "Seçilen koltuklar artık müsait değil veya başka bir kullanıcı tarafından kilitlendi.";
+    if (status === 429) return "Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.";
+    if (status >= 500) return "Sunucu kaynaklı geçici bir hata oluştu. Lütfen biraz sonra tekrar deneyin.";
+    return "İşlem sırasında beklenmeyen bir hata oluştu.";
+  }
+
+  async function parseApiResponse(resp) {
+    const contentType = resp.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      try {
+        return await resp.json();
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  const PaymentApi = {
+    async request(url, options = {}) {
+      const headers = {
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+        ...(options.headers || {})
+      };
+      if (PAYMENT_CSRF_TOKEN) {
+        headers["X-CSRF-Token"] = PAYMENT_CSRF_TOKEN;
+      }
+      if (options.body !== undefined) {
+        headers["Content-Type"] = "application/json";
+      }
+
+      const resp = await fetch(url, {
+        ...options,
+        credentials: "same-origin",
+        headers
+      });
+      const data = await parseApiResponse(resp);
+      if (!resp.ok) {
+        throw new ApiError(resp.status, mapHttpErrorMessage(resp.status, data), data);
+      }
+      return data || {};
+    },
+
+    getSeatsStatus(eventId, selectedSeats) {
+      const params = new URLSearchParams({
+        event_id: String(eventId),
+        seats: selectedSeats.join(",")
+      });
+      return this.request("/api/seats/status?" + params.toString(), { method: "GET" });
+    },
+
+    lockSeats(selectedSeats, eventId) {
+      return this.request("/api/seats/lock", {
+        method: "POST",
+        body: JSON.stringify({ seats: selectedSeats, eventId })
+      });
+    },
+
+    unlockSeats(selectedSeats, eventId) {
+      return this.request("/api/seats/unlock", {
+        method: "POST",
+        body: JSON.stringify({ seats: selectedSeats, eventId })
+      });
+    },
+
+    pay({ cardNumber, amount, selectedSeats, eventId, userId, idempotencyKey }) {
+      const payload = {
+        cardNumber,
+        amount,
+        seats: selectedSeats,
+        eventId,
+        idempotencyKey
+      };
+      if (userId !== null && userId !== undefined) {
+        payload.userId = userId;
+      }
+      return this.request("/api/payment/pay", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+    }
+  };
+
+  function generateIdempotencyKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return "pay-" + window.crypto.randomUUID();
+    }
+    return "pay-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+  }
 
   function formatTL(amount) {
     const num = Number(amount);
@@ -468,6 +583,9 @@
   const touchedFields = new WeakSet();
   const announcedFields = new WeakSet();
   let isSubmitting = false;
+  let hasSeatLock = false;
+  let seatsUnavailable = false;
+  let currentIdempotencyKey = generateIdempotencyKey();
 
   function linkError(input, shown) {
     const errorId = input.dataset.error;
@@ -549,7 +667,43 @@
 
   function updateSubmitButtonState() {
     const allValid = fields.every((field) => isFieldValid(field));
-    submitBtn.disabled = isSubmitting || seats.length === 0 || !allValid;
+    submitBtn.disabled = isSubmitting || seatsUnavailable || seats.length === 0 || !allValid;
+  }
+
+  if (seats.length > 0) {
+    PaymentApi.getSeatsStatus(EVENT_ID, seats)
+      .then((statusData) => {
+        const seatItems = Array.isArray(statusData.seats) ? statusData.seats : [];
+        const soldSeats = seatItems.filter((s) => s.status === "sold").map((s) => s.seat_code);
+        if (soldSeats.length > 0) {
+          seatsUnavailable = true;
+          updateSubmitButtonState();
+          showAlert(
+            "Seçilen koltuklardan bazıları (" + soldSeats.join(", ") + ") satılmış durumda. Lütfen yeni koltuk seçiniz.",
+            "warning"
+          );
+        }
+      })
+      .catch(() => {});
+  }
+
+  const releaseSeatsBtn = document.getElementById("release-seats-btn");
+  if (releaseSeatsBtn) {
+    releaseSeatsBtn.addEventListener("click", async () => {
+      releaseSeatsBtn.disabled = true;
+      try {
+        if (seats.length > 0 && hasSeatLock) {
+          await PaymentApi.unlockSeats(seats, EVENT_ID);
+        }
+      } catch (_) {
+        // Kilitli değilse veya hata oluşsa da koltuk seçimine dönülür
+      } finally {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (_) {}
+        window.location.assign(SEAT_PAGE_URL);
+      }
+    });
   }
 
   // Kart numarasını 4'lü gruplar halinde biçimlendir
@@ -598,6 +752,7 @@
 
   function setLoading(loading) {
     isSubmitting = loading;
+    form.setAttribute("aria-busy", loading ? "true" : "false");
     if (loading) {
       btnSpinner.classList.remove("d-none");
       btnText.textContent = "İşlem Yapılıyor...";
@@ -610,6 +765,9 @@
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (isSubmitting) {
+      return;
+    }
     clearAlert();
 
     let firstInvalid = null;
@@ -638,31 +796,19 @@
     setLoading(true);
 
     try {
-      const lockResp = await fetch("/api/seats/lock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ seats: seats })
-      });
-
-      if (!lockResp.ok && lockResp.status === 409) {
-        const lockData = await lockResp.json();
-        showAlert(lockData.message || "Seçilen koltuklar artık müsait değil veya başkası tarafından kilitlendi.", "danger");
-        setLoading(false);
-        return;
+      if (!hasSeatLock) {
+        await PaymentApi.lockSeats(seats, EVENT_ID);
+        hasSeatLock = true;
       }
 
-      const payResp = await fetch("/api/payment/pay", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          cardNumber: rawCardNumber,
-          amount: totalAmount,
-          seats: seats,
-          eventId: EVENT_ID
-        })
+      const payData = await PaymentApi.pay({
+        cardNumber: rawCardNumber,
+        amount: totalAmount,
+        selectedSeats: seats,
+        eventId: EVENT_ID,
+        userId: CURRENT_USER_ID,
+        idempotencyKey: currentIdempotencyKey
       });
-
-      const payData = await payResp.json();
 
       if (payData.success) {
         try {
@@ -671,15 +817,31 @@
 
         paymentContent.classList.add("d-none");
         const successCard = document.getElementById("payment-success-card");
-        document.getElementById("success-ticket-id").textContent = payData.ticketId || "T" + Math.floor(10000 + Math.random() * 90000);
+        document.getElementById("success-ticket-id").textContent =
+          payData.ticketId || payData.ticketCode || "T" + Math.floor(10000 + Math.random() * 90000);
+        document.getElementById("success-reservation-id").textContent =
+          payData.reservationId !== undefined && payData.reservationId !== null
+            ? "#" + payData.reservationId
+            : "-";
         document.getElementById("success-seats").textContent = seats.join(", ");
         document.getElementById("success-amount").textContent = formatTL(totalAmount);
         successCard.classList.remove("d-none");
+        successCard.focus();
       } else {
-        showAlert(payData.message || "Ödeme işlemi gerçekleştirilemedi. Lütfen kart bilgilerinizi kontrol ediniz.", "danger");
+        showAlert(
+          payData.message || "Ödeme işlemi gerçekleştirilemedi. Lütfen kart bilgilerinizi kontrol ediniz.",
+          "danger"
+        );
       }
-    } catch (_) {
-      showAlert("Sunucu ile bağlantı kurulamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyiniz.", "danger");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        showAlert(err.message, "danger");
+      } else {
+        showAlert(
+          "Sunucu ile bağlantı kurulamadı. Lütfen internet bağlantınızı kontrol edip tekrar deneyiniz.",
+          "danger"
+        );
+      }
     } finally {
       setLoading(false);
     }
