@@ -159,7 +159,7 @@
   <div id="alert-container" class="mb-3" aria-live="polite"></div>
 
   <!-- Koltuk Seçilmemiş Uyarısı (eski /payments/ bağlantısı için) -->
-  <div id="no-seats-warning" class="alert alert-warning {% if summary.seats or is_odeme_route %}d-none{% endif %}" role="alert">
+  <div id="no-seats-warning" class="alert alert-warning {% if summary.seats or summary.reservation_id or is_odeme_route %}d-none{% endif %}" role="alert">
     <h2 class="h5 alert-heading">Koltuk Seçilmedi!</h2>
     <p>Ödeme yapabilmek için lütfen önce bir etkinlikten koltuk seçiniz.</p>
     <a href="{{ url_for('tickets.index') }}" class="btn btn-outline-warning">Koltuk Seçimine Git</a>
@@ -199,7 +199,7 @@
   </div>
 
   <!-- Ödeme ve Sipariş Alanı -->
-  <div id="payment-content" class="row g-3 g-md-4 {% if not summary.seats %}d-none{% endif %}">
+  <div id="payment-content" class="row g-3 g-md-4 {% if not summary.seats and not summary.reservation_id %}d-none{% endif %}">
     <!-- Sipariş özeti: mobil ve tablette üstte, masaüstünde sağda -->
     <div class="col-12 col-lg-5 order-1 order-lg-2">
       <aside id="order-summary" class="card payment-card summary-sticky" aria-labelledby="order-summary-heading">
@@ -208,8 +208,18 @@
           <dl class="order-meta">
             <div class="order-meta-item">
               <dt class="order-meta-label">Etkinlik Adı</dt>
-              <dd id="summary-event-title" class="order-meta-value">{{ summary.event_title }}</dd>
+              <dd id="summary-event-title" class="order-meta-value">{{ summary.event_title }} (#{{ summary.event_id }})</dd>
             </div>
+            {% if summary.reservation_id %}
+            <div class="order-meta-item">
+              <dt class="order-meta-label">Rezervasyon No</dt>
+              <dd id="summary-reservation-id" class="order-meta-value">#{{ summary.reservation_id }}</dd>
+            </div>
+            <div class="order-meta-item">
+              <dt class="order-meta-label">Bilet Adedi / Birim Fiyat</dt>
+              <dd class="order-meta-value">{{ summary.quantity | default(1) }} x {{ summary.seat_price_display }}</dd>
+            </div>
+            {% endif %}
             <div class="order-meta-item">
               <dt class="order-meta-label">Tarih / Saat</dt>
               <dd id="summary-event-datetime" class="order-meta-value">{{ summary.event_datetime }}</dd>
@@ -351,6 +361,8 @@
   const EVENT_ID = {{ summary.event_id | tojson }};
   const SEAT_PRICE = {{ summary.seat_price | tojson }};
   const SERVER_SEATS = {{ summary.seats | tojson }};
+  const RESERVATION_ID = {{ summary.reservation_id | default(none) | tojson }};
+  const HAS_RESERVATION = RESERVATION_ID !== null && RESERVATION_ID !== undefined;
   const IS_ODEME_ROUTE = {{ is_odeme_route | default(false) | tojson }};
   const CURRENT_USER_ID = {{ current_user_id | default(none) | tojson }};
   const PAYMENT_CSRF_TOKEN = {{ payment_csrf_token | default("") | tojson }};
@@ -446,6 +458,7 @@
         eventId,
         idempotencyKey
       };
+      if (HAS_RESERVATION) { payload.reservationId = RESERVATION_ID; }
       if (userId !== null && userId !== undefined) {
         payload.userId = userId;
       }
@@ -549,7 +562,7 @@
     document.getElementById("total-amount").textContent = formatTL(totalAmount);
   }
 
-  if (seats.length === 0) {
+  if (seats.length === 0 && !HAS_RESERVATION) {
     if (IS_ODEME_ROUTE) {
       window.location.replace(SEAT_PAGE_URL);
     } else {
@@ -667,7 +680,7 @@
 
   function updateSubmitButtonState() {
     const allValid = fields.every((field) => isFieldValid(field));
-    submitBtn.disabled = isSubmitting || seatsUnavailable || seats.length === 0 || !allValid;
+    submitBtn.disabled = isSubmitting || seatsUnavailable || (seats.length === 0 && !HAS_RESERVATION) || !allValid;
   }
 
   if (seats.length > 0) {
@@ -785,7 +798,7 @@
       return;
     }
 
-    if (seats.length === 0) {
+    if (seats.length === 0 && !HAS_RESERVATION) {
       showAlert("Lütfen önce koltuk seçiniz.", "warning");
       return;
     }
@@ -796,7 +809,7 @@
     setLoading(true);
 
     try {
-      if (!hasSeatLock) {
+      if (!hasSeatLock && !HAS_RESERVATION) {
         await PaymentApi.lockSeats(seats, EVENT_ID);
         hasSeatLock = true;
       }

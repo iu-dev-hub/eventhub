@@ -57,8 +57,19 @@ def pay():
     event_id = data.get("eventId") or data.get("event_id") or services.DEFAULT_EVENT_ID
     user_id = data.get("userId") or data.get("user_id") or session.get("user_id")
     idempotency_key = data.get("idempotencyKey") or data.get("idempotency_key")
+    reservation_id = data.get("reservationId") or data.get("reservation_id")
 
     client_id = request.remote_addr or "client"
+
+    if reservation_id and not seats:
+        result = services.process_reservation_payment(
+            card_number,
+            int(reservation_id),
+            user_id=user_id,
+            idempotency_key=idempotency_key,
+            client_id=client_id,
+        )
+        return jsonify(result), 200
 
     # Görev gereği başarısız ödeme de 200 döner, sonuç success alanındadır
     result = services.process_payment(
@@ -202,7 +213,21 @@ def _build_payment_context():
 @bp.get("/odeme")
 @bp.get("/odeme/")
 def odeme_page():
-    """Türkçe /odeme rotası; koltuk seçilmediyse koltuk seçim ekranına yönlendirir."""
+    """Türkçe /odeme rotası; rezervasyon veya koltuk yoksa bilet ekranına yönlendirir."""
+    reservation_id = request.args.get("reservation_id", type=int)
+    event_id = request.args.get("event_id", type=int)
+    if reservation_id:
+        res_summary = services.get_reservation_order_summary(reservation_id)
+        if res_summary is None:
+            return redirect(url_for("tickets.index", event_id=event_id) if event_id else url_for("tickets.index"))
+        return render_template(
+            "payments/index.html",
+            summary=res_summary,
+            is_odeme_route=True,
+            current_user_id=session.get("user_id"),
+            payment_csrf_token=_payment_csrf_token(),
+        )
+
     seats, summary = _build_payment_context()
     if not seats:
         return redirect(url_for("tickets.index"))
@@ -217,7 +242,21 @@ def odeme_page():
 
 @bp.get("/payments/")
 def payment_page():
-    """Ödeme sayfası (arayüz)."""
+    """Ödeme sayfası (arayüz); #332 reservation_id destekli."""
+    reservation_id = request.args.get("reservation_id", type=int)
+    event_id = request.args.get("event_id", type=int)
+    if reservation_id:
+        res_summary = services.get_reservation_order_summary(reservation_id)
+        if res_summary is None:
+            return redirect(url_for("tickets.index", event_id=event_id) if event_id else url_for("tickets.index"))
+        return render_template(
+            "payments/index.html",
+            summary=res_summary,
+            is_odeme_route=False,
+            current_user_id=session.get("user_id"),
+            payment_csrf_token=_payment_csrf_token(),
+        )
+
     _, summary = _build_payment_context()
     return render_template(
         "payments/index.html",
