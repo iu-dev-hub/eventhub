@@ -351,7 +351,7 @@
               </div>
             </div>
 
-            <button type="submit" id="submit-btn" class="btn btn-primary w-100 mt-4 payment-submit-btn" disabled>
+            <button type="submit" id="submit-btn" class="btn btn-primary w-100 mt-4 payment-submit-btn">
               <span id="btn-spinner" class="spinner-border spinner-border-sm me-2 d-none" role="status" aria-hidden="true"></span>
               <span id="btn-text">Ödemeyi Tamamla</span>
             </button>
@@ -686,8 +686,7 @@
   }
 
   function updateSubmitButtonState() {
-    const allValid = fields.every((field) => isFieldValid(field));
-    submitBtn.disabled = isSubmitting || (!HAS_RESERVATION && seats.length === 0) || !allValid;
+    submitBtn.disabled = isSubmitting;
   }
 
   // Kart numarasını 4'lü gruplar halinde biçimlendir
