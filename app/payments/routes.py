@@ -200,6 +200,8 @@ def _build_payment_context():
     event_title = request.args.get("event_title")
     event_datetime = request.args.get("event_date") or request.args.get("event_datetime")
     seat_price = request.args.get("price", type=float)
+    if event_id is None and seat_price is None:
+        seat_price = 150.0
     summary = services.build_order_summary(
         seats=seats,
         event_id=event_id or services.DEFAULT_EVENT_ID,
