@@ -135,6 +135,13 @@
                         </button>
                     </form>
                     {% endif %}
+                    {% if can_delete_event | default(false) %}
+                    <form action="{{ url_for('events.delete_event', event_id=event.id) }}" method="post" style="margin: 0;" onsubmit="return confirm('Bu etkinliği kalıcı olarak silmek istediğinize emin misiniz? Bu işlem geri alınamaz.');">
+                        <button type="submit" class="btn btn-delete-event" style="background-color: #DC2626; color: #FFFFFF; border: none; padding: 10px 22px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 15px;">
+                            Etkinliği Sil
+                        </button>
+                    </form>
+                    {% endif %}
                 </div>
             </div>
         </div>
