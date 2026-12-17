@@ -397,17 +397,15 @@ kodunun incelenmesiyle bulunan bilgiyi belirtir; ekibin yazılı onayı anlamın
 
 | # | Madde | Ekip | Durum |
 |---|---|---|---|
-| 1 | Oturum anahtarları (`user_id`, `user_email`, `user_role`), kullanıcı rolleri, `@role_required("admin")` ve 401 (oturum yok) / 403 (yetki yok) davranışı | Accounts | **Onaylandı** — Accounts ekibi Discussion #15'te yazılı olarak doğruladı. Koddan da teyit edildi (`app/accounts/security.py`) |
-| 2 | `events.organizer_id` → `users.id` ilişkisi ve değerin `session["user_id"]`'den alınması | Accounts | **Açık karar**, onay bekleniyor |
-| 3 | `events` tablosu ve alanları (2.4). `app/tickets/services.py` şimdiden `SELECT capacity FROM events WHERE id = ?` çalıştırıyor, ancak tablo yok | Tickets | Koddan teyit: `id` ve `capacity` bekleniyor. Diğer alanlar **açık karar** |
-| 4 | `event_id` türü: `tickets.event_id` şemada INTEGER, Tickets mock verisinde (`app/api/tickets.json`, TG-67) metin (`"evt-001"`). `events.id` INTEGER önerilir | Tickets | **Açık karar** — mock verinin INTEGER'a uyarlanması gerekir |
-| 5 | `events.status` değerleri ve satışa açık olma kuralı (`published` dışında satış yok) | Tickets | **Açık karar**, onay bekleniyor |
-| 6 | `events.price` (REAL) ve `events.start_time` (ISO 8601 metin) alanlarının Payments hesaplarına uygunluğu (BR-4.1, BR-4.4) | Payments | Koddan teyit **yapılamadı** (Payments kodu `events` tablosunu henüz kullanmıyor). **Açık karar** |
-| 7 | `events.organizer_id` ile organizatör raporu (BR-4.7) | Payments | **Açık karar**, onay bekleniyor |
-| 8 | `events` tablosunun eklenmesi: Events ekibi ayrı görevle ekler; Tickets o zamana kadar tabloyu kendi testlerinde oluşturmaz | Events / Tickets | **Açık karar** |
-| 9 | Salon adı UNIQUE kısıtı (2.1) | Scrum Master | **Açık karar**, Scrum Master netleştirecek |
-| 10 | Salon listeleme servisi ve sayfası (2.3) | Events | **Koddan teyit:** `get_all_venues()` ve `GET /events/venues` uygulanmış; eski planlanan servis adları sözleşmeden çıkarıldı |
-| 11 | Kapasite/zaman çakışması (BR-2.3, BR-2.4) hata biçimi. Öneri: 400 `{"error", "errors"}` (2.2 ile aynı) | Events | **Açık karar** |
+| 1 | Oturum anahtarları (`user_id`, `user_email`, `user_role`), kullanıcı rolleri, `@role_required("admin")` ve 401/403 davranışı | Accounts | **Onaylandı** — Accounts ekibi Discussion #15'te doğruladı (`app/accounts/security.py`). |
+| 2 | `events.organizer_id` → `users.id` ilişkisi ve `is_approved_organizer` sözleşmesi (`BR-1.5`) | Accounts | **Onaylandı** — `TG-178` / PR #146 ile uygulandı. |
+| 3 | `events` tablosu (`draft`, `published`, `cancelled`) ve `tickets.event_id` → `events.id` INTEGER ilişkisi | Events / Tickets | **Kesinleşti** — `app/core/schema.sql` ve `TG-307` ile doğrulandı. |
+| 4 | Salon adı `UNIQUE` kısıtı ve salon listeleme/oluşturma (`BR-2.1`) | Events / SM | **Onaylandı** — `TG-305` (PR #159). |
+| 5 | Salon devre dışı bırakma (`venues.is_active` şema önerisi) | Scrum Masters | **Açık karar** — `app/core/schema.sql` değişikliği için SM onayı bekleniyor; sahte buton eklenmedi (bkz. ADR 0004). |
+| 6 | Biletsiz ve rezervasyonsuz etkinliğin güvenli fiziksel silinmesi (`BR-2.7`) | Events / SM | **Uygulandı** — `POST /events/<id>/delete` ve `services.delete_event` eklendi; biletli/rezervasyonlu/ödemeli ve `cancelled` etkinlikler `409` ile korunur (bkz. 2.16 ve ADR 0004). |
+| 7 | Yayınlanmış etkinlikte kritik alanların (`venue_id`, saat, fiyat, kapasite) düzenlenmesi | PO | **Açık karar** — Bilet/ödeme etkisi nedeniyle PO kararı olmadan kapalıdır (bkz. ADR 0004). |
+| 8 | Kalan kontenjanın `tickets` (süresi dolmuş `reserved` + `used` biletler dahil) ve `reservations` arasında tek yetkili kaynaktan hesaplanması | Tickets / Payments | **Açık karar** — Mevcut `get_remaining_capacity` doğrulanmadığı için Events detayında kesin kalan kontenjan gösterilmez; yalnızca toplam `events.capacity` gösterilir (bkz. ADR 0004). |
+| 9 | Tickets `index()` sunucu yüklemesi, koltuksuz gerçek rezervasyon, `BR-3.1` (2 bilet) ve etkinlik iptali sonrası otomatik iade (`BR-4.5`) | Tickets / Payments | **Açık karar** — Events `/tickets/?event_id=<id>` ve `get_event_booking_summary` sağlar; satın alma/iade akışı Tickets/Payments sorumluluğundadır. |
 
 ### 2.7 Ortak hata yanıtı biçimi (Events uçları)
 
@@ -495,7 +493,19 @@ Yanıt türü isteğin `Accept` başlığına göre belirlenir: HTML tercih edil
 
 `waitlist` tablosu: `id`, `user_id`, `event_id`, `created_at`, `UNIQUE (user_id, event_id)`.
 
-### 3.2 HTTP Uç Noktaları ve Servis Sözleşmesi (`BR-3.1`–`BR-3.7`)
+- **Bağlantı:** Yayınlanmış etkinlik detayında `url_for("tickets.index", event_id=event.id)` → **`/tickets/?event_id=<id>`** üretilir (`/tickets/select/<id>` `404` döndüğü için kaldırılmıştır). Tickets uç noktası kayıtlı değilse kırık bağlantı gösterilmez.
+- **Kurallar:** `draft` ve `cancelled` etkinliklerde bağlantı gösterilmez; `published` etkinliklerde başlangıca 60 dakikadan az kaldıysa (`BR-3.3`, `get_event_ticket_purchase_state`) satış kapalı uyarısı gösterilir ve bağlantı gizlenir.
+- **Kalan kontenjan ve entegrasyon durumu (`BLOCKED — Tickets/Payments`):** Events detayında yalnızca toplam `events.capacity` gösterilir; kesin olmayan `Kalan Kontenjan` sayısı gösterilmez. Tickets'ta `index()`'in gerçek etkinliği DB'den yüklemesi, koltuksuz gerçek sunucu rezervasyonu ve birleşik kalan kontenjan sözleşmesi `team-tickets` / `team-payments` bağımlılığıdır (bkz. Discussion #204 ve #205).
+
+### 2.16 Güvenli etkinlik silme — `POST /events/<id>/delete` (BR-2.7)
+
+- **Amaç:** Bilet, rezervasyon, ödeme veya kilitli/satılmış koltuk ilişkisi bulunmayan uygun etkinliği (`draft` veya biletsiz `published`) güvenli biçimde silmek; biletli veya iptal edilmiş kayıtları korumak.
+- **HTTP yöntemi:** Yalnızca `POST` (`GET` → `405 Method Not Allowed`).
+- **Yetki:** `@role_required("organizer")` + `is_approved_organizer` + `event["organizer_id"] == g.user_id`. Anonim `401`; katılımcı, `admin`, onaysız organizatör ve başka organizatör `403` (HTML'de `302` + hata flash) ile engellenir.
+- **Servisler:** `app.events.services.delete_event(db, event_id, organizer_id)` → `(ok, errors)`, `get_event_deletion_blocker(db, event_id)` ve `can_safely_delete_event(db, event_id)`.
+- **Silme engelleri (`409 Conflict`):** `tickets`, `reservations`, `reservation_seats` tablolarında `event_id` ilişkili herhangi bir kayıt, `seats` tablosunda `locked`/`sold` kayıt, `waitlist` kaydı veya `status == 'cancelled'` (geçmiş kayıt korunur).
+- **Başarı yanıtı:** HTML → `302` → `/events/` + `"Etkinlik başarıyla silindi. (Etkinlik No: <id>)"` flash; JSON → `200 {"message"}`. Arayüzde silme öncesi tarayıcı onay penceresi gösterilir.
+- **Hata ve veri bütünlüğü:** Olmayan etkinlikte `404`, veritabanı hatasında `503` ve `rollback` uygulanır; `tickets`, `reservations` ve `payments` kayıtları asla silinmez veya değiştirilmez. Biletli yayınlanmış etkinlikler için mevcut iptal akışı (`POST /events/<id>/cancel`) korunur.
 
 - `GET /tickets/` ve `GET /tickets/select/<int:event_id>`: Etkinlik detayından `"Bilet Al"` bağlantısı `/tickets/select/<event_id>` üzerinden gerçek etkinlik verisini (`get_event_for_ticket_page`) yükler; `?event_id=` parametresini de destekler.
 - `POST /tickets/purchase`: Süresi dolan (`15 dk`, `BR-3.5`) rezervasyonları temizler ve `reserve_ticket(event_id, user_id)` çağırır.
