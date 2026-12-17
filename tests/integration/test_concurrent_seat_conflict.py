@@ -41,7 +41,7 @@ def test_concurrent_seat_lock_conflict_returns_409(client):
 
 
 def test_expired_lock_allows_new_user_to_lock(client):
-    """Kilit süresi (10 dk) dolduğunda koltuk başka bir kullanıcı tarafından kilitlenebilir."""
+    """Kilit süresi (15 dk) dolduğunda koltuk başka bir kullanıcı tarafından kilitlenebilir."""
     start = datetime(2026, 5, 1, 10, 0, 0)
 
     with client.application.app_context():
@@ -54,10 +54,10 @@ def test_expired_lock_allows_new_user_to_lock(client):
         assert ok2 is False
         assert taken == ["B1"]
 
-        # 10. dakikada kilit süresi dolar; Kullanıcı 2 kilitleyebilir
-        ok3, _, expires = services.lock_seats(["B1"], event_id=1, now=start + timedelta(minutes=10))
+        # 15. dakikada kilit süresi dolar; Kullanıcı 2 kilitleyebilir
+        ok3, _, expires = services.lock_seats(["B1"], event_id=1, now=start + timedelta(minutes=15))
         assert ok3 is True
-        assert expires == start + timedelta(minutes=20)
+        assert expires == start + timedelta(minutes=30)
 
 
 def test_concurrent_payment_on_sold_seat_prevented(client):
