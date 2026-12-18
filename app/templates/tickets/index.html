@@ -1,31 +1,140 @@
-<section class="event-detail" data-event-id="{{ event.id if event else '' }}" data-remaining-quota="{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}" data-can-purchase="{{ 'true' if (can_purchase is not defined or can_purchase) else 'false' }}">
-    <h1>{{ event.title if event and event.title else "Etkinlik Adı" }}</h1>
-    <p>Etkinlik salonu: {{ event.location if event and event.location else "Henüz belirtilmedi" }} | Fiyat: {{ event.price ~ " TL" if event and event.price else "Ücretsiz" }}</p>
-    <p>Kalan kontenjan: <strong id="remaining-quota-value">{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}</strong></p>
-    <p id="ticket-limit-info">En fazla 2 bilet seçebilirsiniz. Seçili bilet: <strong id="selected-ticket-count">0</strong> / 2 (Kalan ayırma hakkı: <strong>2</strong>)</p>
-    <p id="sales-status-message" style="display:none;"></p>
-    <p id="event-id-alert" style="display:none;"></p>
-    <select id="ticket-type-select">
+{% extends "base.html" %}
+
+{% block title %}{{ event.title if event and event.title else "Bilet Seçimi" }}{% endblock %}
+
+{% block head %}
+<style>
+  .tk-wrap { max-width: 860px; margin: 1.5rem auto 2.5rem; }
+  .tk-back { display: inline-flex; align-items: center; gap: 0.45rem; color: #475569; text-decoration: none; font-size: 0.92rem; font-weight: 600; margin-bottom: 1rem; }
+  .tk-back:hover { color: #2563eb; }
+  .tk-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.07); padding: 1.85rem; }
+  .tk-top-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.85rem; }
+  .tk-badge-cat { background: #eff6ff; color: #2563eb; padding: 0.3rem 0.8rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+  .tk-badge-status { background: #ecfdf5; color: #059669; padding: 0.3rem 0.8rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+  .tk-title { margin: 0 0 0.65rem; font-size: 1.75rem; font-weight: 800; color: #0f172a; line-height: 1.25; }
+  .tk-subtitle { margin: 0 0 1.25rem; color: #475569; font-size: 0.96rem; }
+  .tk-info-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem 1.25rem; }
+  .tk-info-item { display: flex; flex-direction: column; gap: 0.15rem; }
+  .tk-info-label { font-size: 0.78rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+  .tk-info-val { font-size: 0.98rem; color: #0f172a; font-weight: 700; }
+  .tk-info-price { color: #2563eb; font-size: 1.15rem; font-weight: 800; }
+  .tk-section-title { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin: 0 0 0.85rem; }
+  .tk-stage-wrap { text-align: center; margin-bottom: 1rem; }
+  .tk-stage-bar { height: 6px; width: 65%; max-width: 340px; margin: 0 auto 0.35rem; background: #cbd5e1; border-radius: 999px; }
+  .tk-stage-lbl { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; color: #64748b; }
+  .tk-seat-grid { display: flex; flex-direction: column; gap: 0.55rem; align-items: center; margin-bottom: 1rem; overflow-x: auto; padding: 0.25rem 0; }
+  .tk-seat-row { display: flex; align-items: center; gap: 0.45rem; }
+  .tk-row-lbl { width: 1.3rem; font-weight: 700; color: #64748b; font-size: 0.88rem; text-align: center; }
+  .tk-seat-btn { width: 40px; height: 36px; border-radius: 8px; border: 1.5px solid #2563eb; background: #ffffff; color: #1e293b; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.15s ease; }
+  .tk-seat-btn:hover:not(:disabled) { background: #eff6ff; transform: translateY(-1px); }
+  .tk-seat-btn.selected { background: #2563eb; color: #ffffff; border-color: #1d4ed8; box-shadow: 0 4px 10px rgba(37, 99, 235, 0.28); }
+  .tk-seat-btn:disabled { background: #f1f5f9; border-color: #cbd5e1; color: #94a3b8; cursor: not-allowed; }
+  .tk-legend { display: flex; justify-content: center; gap: 1.4rem; font-size: 0.82rem; color: #475569; margin-bottom: 1.25rem; }
+  .tk-legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .tk-dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+  .tk-dot-free { border: 1.5px solid #2563eb; background: #fff; }
+  .tk-dot-sel { background: #2563eb; }
+  .tk-dot-taken { background: #e2e8f0; border: 1px solid #cbd5e1; }
+  .tk-limit-bar { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 10px; padding: 0.7rem 1rem; font-size: 0.92rem; margin-bottom: 1rem; }
+  .tk-alert { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 10px; padding: 0.75rem 1rem; font-size: 0.92rem; font-weight: 600; margin-bottom: 1rem; }
+  .tk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
+  .tk-select { padding: 0.68rem 1rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.95rem; background: #fff; color: #0f172a; font-weight: 600; }
+  .tk-btn-primary { background: #2563eb; color: #fff; border: none; border-radius: 999px; padding: 0.72rem 1.55rem; font-size: 0.95rem; font-weight: 700; cursor: pointer; box-shadow: 0 6px 16px rgba(37, 99, 235, 0.24); transition: all 0.15s ease; }
+  .tk-btn-primary:hover:not(:disabled) { background: #1d4ed8; transform: translateY(-1px); }
+  .tk-btn-primary:disabled { background: #94a3b8; box-shadow: none; cursor: not-allowed; }
+  .tk-btn-secondary { background: #0f172a; color: #fff; border: none; border-radius: 999px; padding: 0.72rem 1.55rem; font-size: 0.95rem; font-weight: 700; cursor: pointer; transition: all 0.15s ease; }
+  .tk-btn-secondary:hover:not(:disabled) { background: #1e293b; }
+  .tk-btn-secondary:disabled { background: #e2e8f0; color: #94a3b8; cursor: not-allowed; }
+  .tk-timers { margin-top: 1.25rem; display: grid; gap: 0.75rem; }
+  .user-ticket-card { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #f59e0b; border-radius: 12px; padding: 0.9rem 1.15rem; }
+  .user-ticket-card p { margin: 0.22rem 0; font-size: 0.9rem; color: #334155; }
+  .tk-waitlist-box { margin-top: 1.25rem; background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 1.1rem 1.25rem; }
+  .tk-offer-card { margin-top: 1.25rem; background: #ecfdf5; border: 1px solid #6ee7b7; border-radius: 14px; padding: 1.1rem 1.25rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="tk-wrap">
+  <a class="tk-back" href="{{ url_for('events.index') }}">← Etkinliklere Dön</a>
+
+  <section class="event-detail tk-card" data-event-id="{{ event.id if event else '' }}" data-remaining-quota="{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}" data-can-purchase="{{ 'true' if (can_purchase is not defined or can_purchase) else 'false' }}">
+    <div class="tk-top-row">
+      <span class="tk-badge-cat">{{ event.category if event and event.category else "Etkinlik" }}</span>
+      <span class="tk-badge-status">Yayında</span>
+    </div>
+
+    <h1 class="tk-title">{{ event.title if event and event.title else "Etkinlik Adı" }}</h1>
+    <p class="tk-subtitle">{{ event.location if event and event.location else "Ana Konferans Salonu" }} konumunda düzenlenecek etkinlik için koltuk ve bilet seçimi yapın.</p>
+
+    <div class="tk-info-box">
+      <div class="tk-info-item">
+        <span class="tk-info-label">Etkinlik Salonu</span>
+        <span class="tk-info-val">{{ event.location if event and event.location else "Henüz belirtilmedi" }}</span>
+      </div>
+      <div class="tk-info-item">
+        <span class="tk-info-label">Kalan Kontenjan</span>
+        <span class="tk-info-val"><strong id="remaining-quota-value">{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}</strong></span>
+      </div>
+      <div class="tk-info-item">
+        <span class="tk-info-label">Bilet Fiyatı</span>
+        <span class="tk-info-val tk-info-price">{{ event.price ~ " TL" if event and event.price else "Ücretsiz" }}</span>
+      </div>
+    </div>
+
+    <h2 class="tk-section-title">Koltuk Seçimi (En fazla 2 koltuk)</h2>
+    <div class="tk-stage-wrap">
+      <div class="tk-stage-bar"></div>
+      <span class="tk-stage-lbl">SAHNE / EKRAN</span>
+    </div>
+
+    <div class="tk-seat-grid" id="tk-seat-matrix" aria-label="Koltuk Seçimi">
+      {% for row_label in ['A', 'B'] %}
+      <div class="tk-seat-row">
+        <span class="tk-row-lbl">{{ row_label }}</span>
+        {% for num in range(1, 11) %}
+        <button type="button" class="tk-seat-btn" data-seat="{{ row_label }}{{ num }}">{{ row_label }}{{ num }}</button>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="tk-legend">
+      <span class="tk-legend-item"><span class="tk-dot tk-dot-free"></span> Müsait</span>
+      <span class="tk-legend-item"><span class="tk-dot tk-dot-sel"></span> Seçili</span>
+      <span class="tk-legend-item"><span class="tk-dot tk-dot-taken"></span> Dolu</span>
+    </div>
+
+    <p id="ticket-limit-info" class="tk-limit-bar">En fazla 2 bilet seçebilirsiniz. Seçili bilet: <strong id="selected-ticket-count">0</strong> / 2 (Kalan ayırma hakkı: <strong>2</strong>)</p>
+    <p id="sales-status-message" class="tk-alert" style="display:none;"></p>
+    <p id="event-id-alert" class="tk-alert" style="display:none;"></p>
+
+    <div class="tk-actions">
+      <select id="ticket-type-select" class="tk-select">
         <option value="standard">Standart</option>
-    </select>
-    <button type="button" id="buy-ticket-btn">Bilet Al</button>
-    <button type="button" id="proceed-to-payment-btn" disabled>Ödemeye Geç</button>
-    <div id="multi-ticket-timers"></div>
-
-    <div id="waitlist-box" style="display:none;">
-        <p>Kontenjan dolu olduğu için bekleme listesine katılabilirsiniz.</p>
-        <button type="button" id="join-waitlist-btn">Bekleme Listesine Katıl</button>
-        <p id="waitlist-feedback"></p>
+      </select>
+      <button type="button" id="buy-ticket-btn" class="tk-btn-primary">Bilet Al</button>
+      <button type="button" id="proceed-to-payment-btn" class="tk-btn-secondary" disabled>Ödemeye Geç</button>
     </div>
 
-    <div id="waitlist-offer-card" style="display:none;">
-        <h3 id="waitlist-offer-title"></h3>
-        <p id="waitlist-offer-desc">Kalan s?re: <span id="offer-countdown">10:00</span></p>
-        <p id="waitlist-offer-status"></p>
-        <button type="button" id="accept-offer-btn">Teklifi Kabul Et</button>
-        <button type="button" id="decline-offer-btn">Reddet</button>
+    <div id="multi-ticket-timers" class="tk-timers"></div>
+
+    <div id="waitlist-box" class="tk-waitlist-box" style="display:none;">
+      <p style="margin:0 0 0.75rem; font-weight:600; color:#92400e;">Kontenjan dolu olduğu için bekleme listesine katılabilirsiniz.</p>
+      <button type="button" id="join-waitlist-btn" class="tk-btn-primary">Bekleme Listesine Katıl</button>
+      <p id="waitlist-feedback" style="margin:0.5rem 0 0; font-weight:600;"></p>
     </div>
-</section>
+
+    <div id="waitlist-offer-card" class="tk-offer-card" style="display:none;">
+      <h3 id="waitlist-offer-title" style="margin:0 0 0.4rem;"></h3>
+      <p id="waitlist-offer-desc" style="margin:0 0 0.4rem;">Kalan süre: <span id="offer-countdown">10:00</span></p>
+      <p id="waitlist-offer-status" style="margin:0 0 0.75rem;"></p>
+      <div style="display:flex; gap:0.6rem;">
+        <button type="button" id="accept-offer-btn" class="tk-btn-primary">Teklifi Kabul Et</button>
+        <button type="button" id="decline-offer-btn" class="tk-btn-secondary">Reddet</button>
+      </div>
+    </div>
+  </section>
+</div>
 
 <script>
 (() => {
@@ -575,20 +684,46 @@
         proceedBtn.addEventListener("click", () => {
             if (!hasValidEventId || !isPurchaseAllowed || selectedCount <= 0) return;
             const ticketType = ticketTypeSelect?.value || "standard";
+            const chosenSeats = Array.from(document.querySelectorAll(".tk-seat-btn.selected"))
+                .map((el) => el.dataset.seat)
+                .filter(Boolean);
+            const fallbackSeats = chosenSeats.length
+                ? chosenSeats
+                : Array.from({ length: selectedCount }, (_, i) => `A${i + 1}`);
             try {
                 sessionStorage.setItem(
                     checkoutPayloadKey,
-                    JSON.stringify({ eventId, ticketType, quantity: selectedCount })
+                    JSON.stringify({ eventId, ticketType, quantity: selectedCount, seats: fallbackSeats })
                 );
             } catch (_) {}
             const params = new URLSearchParams({
                 eventId,
                 ticketType,
-                quantity: String(selectedCount)
+                quantity: String(selectedCount),
+                seats: fallbackSeats.join(",")
             });
             window.location.href = `/payments/?${params.toString()}`;
         });
     }
+
+    // Mobildeki koltuk matrisini etkileşimli yap ve Bilet Al akışıyla senkronize tut
+    const seatButtons = Array.from(document.querySelectorAll(".tk-seat-btn"));
+    seatButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+            if (btn.disabled) return;
+            const salesStatus = evaluateSalesWindow();
+            if (salesStatus.closed || !hasValidEventId || !isPurchaseAllowed) return;
+            if (btn.classList.contains("selected")) {
+                btn.classList.remove("selected");
+                return;
+            }
+            const currentlySelected = seatButtons.filter((b) => b.classList.contains("selected"));
+            if (currentlySelected.length >= MAX_TICKETS_PER_USER) {
+                return;
+            }
+            btn.classList.add("selected");
+        });
+    });
 
     if (joinWaitlistBtn) {
         joinWaitlistBtn.addEventListener("click", () => {
@@ -635,3 +770,4 @@
     window.setInterval(refreshClocks, 1000);
 })();
 </script>
+{% endblock %}
