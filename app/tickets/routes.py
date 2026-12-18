@@ -9,8 +9,30 @@ from app.tickets import bp, services
 
 @bp.route("/")
 def index():
-    # Şablon kendi default değerlerini kullanır, çökmez
-    return render_template("tickets/index.html", event=None, tickets=[])
+    event_id = request.args.get("event_id", type=int) or request.args.get("eventId", type=int)
+    event = services.get_event_for_ticket_page(event_id) if event_id else None
+    if event is not None and event["status"] != "published":
+        event = None
+    can_purchase = event["can_purchase"] if event else True
+    return render_template("tickets/index.html", event=event, can_purchase=can_purchase, tickets=[])
+
+
+@bp.route("/select/<int:event_id>")
+def select_event(event_id: int):
+    """Etkinlik detayından 'Bilet Al' bağlantısıyla ilgili etkinlik için bilet sayfasını açar."""
+    event = services.get_event_for_ticket_page(event_id)
+    if event is None:
+        flash("Etkinlik bulunamadı.", "error")
+        return (
+            render_template("tickets/index.html", event=None, can_purchase=False, tickets=[]),
+            404,
+        )
+    return render_template(
+        "tickets/index.html",
+        event=event,
+        can_purchase=event["can_purchase"],
+        tickets=[],
+    )
 
 
 @bp.route("/my-tickets")
@@ -76,6 +98,35 @@ def cancel_ticket(ticket_id: int):
     else:
         flash("Biletiniz başarıyla iptal edildi.", "success")
     return redirect(url_for("tickets.index"))
+
+
+@bp.post("/checkin")
+def checkin_qr():
+    """QR kod okutarak bilet doğrulama ve giriş kaydı oluşturur (BR-3.6, BR-3.7)."""
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        qr_code = str(data.get("qr_code") or data.get("qrCode") or "").strip()
+    else:
+        qr_code = str(request.form.get("qr_code") or "").strip()
+
+    if not qr_code:
+        if request.is_json:
+            return {"success": False, "error": "QR kod gerekli."}, 400
+        flash("QR kod gerekli.", "error")
+        return redirect(url_for("tickets.my_tickets"))
+
+    try:
+        result = services.validate_and_use_ticket(qr_code)
+    except ValueError as error:
+        if request.is_json:
+            return {"success": False, "error": str(error)}, 409
+        flash(str(error), "error")
+        return redirect(url_for("tickets.my_tickets"))
+
+    if request.is_json:
+        return {"success": True, "ticket": result}, 200
+    flash("Bilet doğrulandı ve giriş onaylandı.", "success")
+    return redirect(url_for("tickets.my_tickets"))
 
 
 @bp.post("/waitlist")

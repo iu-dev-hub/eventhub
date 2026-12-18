@@ -17,7 +17,12 @@ def client(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "test.db")})
     with app.app_context():
         init_db()
-    return app.test_client()
+    test_client = app.test_client()
+    with test_client.session_transaction() as sess:
+        sess["user_id"] = 1
+        sess["user_email"] = "test@eventhub.local"
+        sess["user_role"] = "participant"
+    return test_client
 
 
 @pytest.mark.parametrize("endpoint", ["/api/seats/lock", "/api/seats/unlock"])

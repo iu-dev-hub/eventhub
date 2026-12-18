@@ -5,6 +5,7 @@ import pytest
 from app import create_app
 from app.core.db import get_db, init_db
 from app.payments import services
+from tests.payment_test_utils import seed_payment_data
 
 VALID_CARD = "4242424242424242"
 FAIL_CARD = "1111111111110000"
@@ -16,11 +17,26 @@ def client(tmp_path, monkeypatch):
     # Reset in-memory rate limiter between tests
     services._FAILED_ATTEMPTS.clear()
     app = create_app(
-        {"TESTING": True, "ENABLE_RATE_LIMIT": True, "DATABASE": str(tmp_path / "test.db")}
+        {
+            "TESTING": True,
+            "ENABLE_RATE_LIMIT": True,
+            "DATABASE": str(tmp_path / "test.db"),
+        }
     )
     with app.app_context():
         init_db()
-    return app.test_client()
+        seed_payment_data()
+    client = app.test_client()
+    credentials = {
+        "email": "payment-client@example.com",
+        "password": "Password123",
+    }
+    client.post(
+        "/accounts/register",
+        json={**credentials, "terms_accepted": True},
+    )
+    client.post("/accounts/login", json=credentials)
+    return client
 
 
 def test_card_number_sanitization(client):
@@ -108,3 +124,46 @@ def test_security_full_card_not_logged_or_exposed(client):
         row = db.execute("SELECT * FROM payments ORDER BY id DESC LIMIT 1").fetchone()
         assert row["card_last4"] == "4242"
         assert VALID_CARD not in str(dict(row))
+
+def test_user_cannot_unlock_another_users_seat(client):
+    """Bir kullanici baska kullanicinin kilitledigi koltugu acamaz."""
+    from tests.payment_test_utils import login_test_client
+
+    # Kullanici 7 koltugu kilitler.
+    lock_response = client.post("/api/seats/lock", json={"seats": ["S7"]})
+    assert lock_response.status_code == 200
+
+    # Kullanici 8 olarak oturum ac.
+    other_client = login_test_client(
+        client.application.test_client(),
+        user_id=8,
+        email="payment-other@example.com",
+        role="participant",
+    )
+
+    unlock_response = other_client.post(
+        "/api/seats/unlock",
+        json={"seats": ["S7"]},
+    )
+
+    assert unlock_response.status_code == 403
+
+    status_response = other_client.get("/api/seats/status?seats=S7")
+    assert status_response.get_json()["seats"][0]["status"] == "locked"
+
+
+def test_user_can_unlock_own_seat(client):
+    """Kullanici kendi kilitledigi koltugu acabilir."""
+    lock_response = client.post("/api/seats/lock", json={"seats": ["S8"]})
+    assert lock_response.status_code == 200
+
+    unlock_response = client.post(
+        "/api/seats/unlock",
+        json={"seats": ["S8"]},
+    )
+
+    assert unlock_response.status_code == 200
+    assert unlock_response.get_json()["success"] is True
+
+    status_response = client.get("/api/seats/status?seats=S8")
+    assert status_response.get_json()["seats"][0]["status"] == "available"

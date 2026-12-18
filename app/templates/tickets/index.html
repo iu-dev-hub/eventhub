@@ -1,7 +1,8 @@
-﻿<section class="event-detail" data-event-id="{{ event.id if event else '1' }}" data-remaining-quota="{{ remaining_quota if remaining_quota is defined else 10 }}" data-can-purchase="true">
-    <h1>{{ event.title if event and event.title else "Etkinlik Ad?" }}</h1>
-    <p>Kalan kontenjan: <strong id="remaining-quota-value">10</strong></p>
-    <p id="ticket-limit-info">En fazla 4 bilet se?ebilirsiniz. Se?ili bilet: <strong id="selected-ticket-count">0</strong> / 4 (Kalan ay?rma hakk?: <strong>4</strong>)</p>
+<section class="event-detail" data-event-id="{{ event.id if event else '' }}" data-remaining-quota="{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}" data-can-purchase="{{ 'true' if (can_purchase is not defined or can_purchase) else 'false' }}">
+    <h1>{{ event.title if event and event.title else "Etkinlik Adı" }}</h1>
+    <p>Etkinlik salonu: {{ event.location if event and event.location else "Henüz belirtilmedi" }} | Fiyat: {{ event.price ~ " TL" if event and event.price else "Ücretsiz" }}</p>
+    <p>Kalan kontenjan: <strong id="remaining-quota-value">{{ event.remaining_tickets if event and event.remaining_tickets is defined else (remaining_quota if remaining_quota is defined else 10) }}</strong></p>
+    <p id="ticket-limit-info">En fazla 2 bilet seçebilirsiniz. Seçili bilet: <strong id="selected-ticket-count">0</strong> / 2 (Kalan ayırma hakkı: <strong>2</strong>)</p>
     <p id="sales-status-message" style="display:none;"></p>
     <p id="event-id-alert" style="display:none;"></p>
     <select id="ticket-type-select">
@@ -28,7 +29,7 @@
 
 <script>
 (() => {
-    const MAX_TICKETS_PER_USER = 4;
+    const MAX_TICKETS_PER_USER = 2;
     const DURATION_MS = 15 * 60 * 1000;
     const ONE_HOUR_MS = 60 * 60 * 1000;
 

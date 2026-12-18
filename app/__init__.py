@@ -48,6 +48,10 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     app.register_blueprint(tickets_bp)
 
+    from app.api import bp as api_bp
+
+    app.register_blueprint(api_bp)
+
     @app.route("/")
     def home():
         return render_template("home.html")
@@ -58,5 +62,3 @@ def create_app(test_config: dict | None = None) -> Flask:
         return jsonify(status="ok", version=VERSION)
 
     return app
-
-

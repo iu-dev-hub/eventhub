@@ -11,8 +11,8 @@ ACTIVE_TICKET_STATUSES = (
     "paid",
 )  # Kontenjandan düşülen aktif/beklemedeki durumlar
 CANCELLED_STATUS = "cancelled"
-# Kullanıcı başına etkinlik bazlı bilet limiti
-MAX_TICKETS_PER_USER_PER_EVENT = 4
+# Kullanıcı başına etkinlik bazlı bilet limiti (BR-3.1)
+MAX_TICKETS_PER_USER_PER_EVENT = 2
 # US #211 — Ücretli biletler için ödeme süresi (dakika)
 PAYMENT_TIMEOUT_MINUTES = 15
 # BR-3.4 — Teklif süresi, PO onayına kadar geçici değerdir.
@@ -114,7 +114,7 @@ def purchase_ticket(event_id: int, user_id: int) -> int:
 
         if user_ticket_count >= MAX_TICKETS_PER_USER_PER_EVENT:
             raise ValueError(
-                "Bu etkinlik için bilet satın alma limitinize ulaştınız (en fazla 4 bilet)."
+                "Bu etkinlik için bilet satın alma limitinize ulaştınız (en fazla 2 bilet)."
             )
 
         cursor = db.execute(
@@ -192,7 +192,7 @@ def reserve_ticket(event_id: int, user_id: int) -> int:
         user_ticket_count = count_user_tickets_for_event(user_id, event_id)
 
         if user_ticket_count >= MAX_TICKETS_PER_USER_PER_EVENT:
-            raise ValueError("Bu etkinlik için bilet limitinize ulaştınız (en fazla 4).")
+            raise ValueError("Bu etkinlik için bilet limitinize ulaştınız (en fazla 2).")
 
         cursor = db.execute(
             """
@@ -648,4 +648,47 @@ def validate_and_use_ticket(qr_code: str) -> dict:
         "event_id": ticket["event_id"],
         "user_id": ticket["user_id"],
         "status": "used",
+    }
+
+
+def get_event_for_ticket_page(event_id: int) -> dict | None:
+    """Bilet seçim sayfası için etkinlik, salon ve satış uygunluk bilgisini döner."""
+    db = get_db()
+    row = db.execute(
+        """
+        SELECT e.id, e.title, e.category, e.start_time, e.end_time,
+               e.capacity, e.price, e.status,
+               v.name AS venue_name, v.address AS venue_address
+        FROM events e
+        LEFT JOIN venues v ON e.venue_id = v.id
+        WHERE e.id = ?
+        """,
+        (event_id,),
+    ).fetchone()
+    if row is None:
+        return None
+
+    remaining = max(0, int(row["capacity"]) - count_active_tickets(event_id))
+    can_purchase = row["status"] == "published" and remaining > 0
+    if can_purchase:
+        try:
+            validate_sales_open(event_id)
+        except ValueError:
+            can_purchase = False
+
+    location = row["venue_name"] or "Henüz belirtilmedi"
+    if row["venue_address"]:
+        location = f"{location} ({row['venue_address']})"
+
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "description": f"{row['category']} etkinliği",
+        "date": row["start_time"],
+        "location": location,
+        "price": row["price"],
+        "capacity": row["capacity"],
+        "remaining_tickets": remaining,
+        "status": row["status"],
+        "can_purchase": can_purchase,
     }

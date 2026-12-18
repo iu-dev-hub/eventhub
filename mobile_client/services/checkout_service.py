@@ -143,16 +143,25 @@ class CheckoutService:
             json.dump(payload, file, ensure_ascii=False, indent=2)
 
     def get_ticket_categories(self, event_id: int) -> List[TicketCategoryOption]:
-        """Mock JSON verisinden etkinliğe ait bilet türlerini ve fiyatlarını dinamik okur."""
-        raw_events = self._read_json_list(self.events_json_path)
-        raw_event = next(
-            (
-                item
-                for item in raw_events
-                if isinstance(item, dict) and int(item.get("id", -1)) == int(event_id)
-            ),
-            None,
-        )
+        """Sunucu etkinliğinden (veya birim testte JSON'dan) bilet türlerini dinamik üretir."""
+        raw_event: Optional[Dict[str, Any]] = None
+        if self.api_client is not None:
+            ev_obj = self.participation_service.event_service.get_event_by_id(int(event_id))
+            if ev_obj is not None:
+                raw_event = {"id": ev_obj.id, "price": ev_obj.price}
+            elif self.api_client.strict:
+                return []
+
+        if raw_event is None:
+            raw_events = self._read_json_list(self.events_json_path)
+            raw_event = next(
+                (
+                    item
+                    for item in raw_events
+                    if isinstance(item, dict) and int(item.get("id", -1)) == int(event_id)
+                ),
+                None,
+            )
         if raw_event is None:
             return []
 
@@ -377,6 +386,32 @@ class CheckoutService:
         ]
 
         self.last_fallback_message = ""
+        if self.api_client is not None and (summary.is_free or summary.final_total == 0):
+            free_resp = self.api_client.post(
+                "/api/tickets/free",
+                json_body={"event_id": int(event_id), "quantity": requested_qty},
+            )
+            if free_resp.ok and isinstance(free_resp.data, dict):
+                remote_qrs = free_resp.data.get("qr_codes") or []
+                return CheckoutResult(
+                    success=True,
+                    message=str(free_resp.data.get("message") or "Ücretsiz biletiniz oluşturuldu."),
+                    event_title=detail.event.title,
+                    category_name=summary.category_name,
+                    quantity=requested_qty,
+                    total_paid=0.0,
+                    seat_codes=chosen_seats,
+                    qr_codes=[str(q) for q in remote_qrs],
+                    redirect_route=ROUTE_PAYMENT_SUCCESS,
+                )
+            if self.api_client.strict or not free_resp.fallback_needed:
+                return CheckoutResult(
+                    success=False,
+                    message=free_resp.error or "Ücretsiz bilet oluşturulamadı.",
+                    error_code="PAYMENT_FAILED",
+                )
+            self.last_fallback_message = free_resp.error
+
         if self.api_client is not None and not summary.is_free and summary.final_total > 0:
             pay_resp = self.api_client.post(
                 "/api/payment/pay",
@@ -398,9 +433,13 @@ class CheckoutService:
                     )
                 remote_qrs = pay_resp.data.get("qr_codes")
                 if not isinstance(remote_qrs, list) or not remote_qrs:
-                    single_qr = pay_resp.data.get("qr_code")
+                    single_qr = pay_resp.data.get("qr_code") or pay_resp.data.get("ticketCode")
                     if isinstance(single_qr, str) and single_qr:
-                        remote_qrs = [single_qr]
+                        remote_qrs = (
+                            [single_qr]
+                            if requested_qty == 1
+                            else [f"{single_qr}-{idx + 1}" for idx in range(requested_qty)]
+                        )
                     else:
                         remote_qrs = [
                             f"QR-{event_id}-{idx + 1}-{secrets.token_hex(3).upper()}"
@@ -419,7 +458,7 @@ class CheckoutService:
                     qr_codes=[str(q) for q in remote_qrs],
                     redirect_route=ROUTE_PAYMENT_SUCCESS,
                 )
-            if not pay_resp.fallback_needed:
+            if self.api_client.strict or not pay_resp.fallback_needed:
                 return CheckoutResult(
                     success=False,
                     message=pay_resp.error or "Ödeme işlemi reddedildi.",

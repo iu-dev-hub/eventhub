@@ -5,6 +5,7 @@ import pytest
 from app import create_app
 from app.core.db import get_db, init_db
 from app.payments import services
+from tests.payment_test_utils import login_test_client, seed_payment_data
 
 VALID_CARD = "4242424242424242"
 FAIL_CARD = "1111111111110000"
@@ -16,7 +17,8 @@ def client(tmp_path, monkeypatch):
     app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "test.db")})
     with app.app_context():
         init_db()
-    return app.test_client()
+        seed_payment_data()
+    return login_test_client(app.test_client())
 
 
 def test_api_pay_creates_reservation_and_ticket_details(client):

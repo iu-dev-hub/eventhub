@@ -15,6 +15,7 @@ from mobile_client.core.constants import (
 )
 from mobile_client.models.user import User
 from mobile_client.models.venue import Venue
+from mobile_client.services.api_client import BackendApiClient, resolve_optional_api_client
 
 DEFAULT_VENUES_JSON_PATH = Path(__file__).resolve().parents[2] / "app" / "api" / "venues.json"
 
@@ -57,6 +58,7 @@ def validate_venue_address(address: str) -> Tuple[bool, str]:
         return False, f"Salon adresi en fazla {MAX_VENUE_ADDRESS_LENGTH} karakter olabilir."
     return True, ""
 
+
 def validate_venue_capacity(capacity: Any) -> Tuple[bool, str]:
     """Salon kapasitesinin pozitif tam sayı olduğunu doğrular (BR-2.1)."""
     if isinstance(capacity, bool) or capacity is None or str(capacity).strip() == "":
@@ -71,13 +73,31 @@ def validate_venue_capacity(capacity: Any) -> Tuple[bool, str]:
 
 
 class VenueService:
-    """app/api/venues.json dosyası üzerinden salon okuma ve ekleme servisi."""
+    """Backend API (/api/venues) ve birim testler için yerel JSON destekli salon servisi."""
 
-    def __init__(self, venues_file: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        venues_file: Optional[Path] = None,
+        api_client: Optional[BackendApiClient] = None,
+    ) -> None:
         self.venues_file = Path(venues_file) if venues_file else DEFAULT_VENUES_JSON_PATH
+        self.api_client = resolve_optional_api_client(
+            api_client=api_client,
+            has_custom_local_path=venues_file is not None,
+        )
 
     def load_venues(self) -> List[Dict[str, Any]]:
-        """venues.json dosyasını json.load ile okur."""
+        """Sunucu API'si aktifse /api/venues üzerinden, değilse yerel JSON'dan okur."""
+        if self.api_client is not None:
+            resp = self.api_client.get("/api/venues")
+            if (
+                resp.ok
+                and isinstance(resp.data, dict)
+                and isinstance(resp.data.get("venues"), list)
+            ):
+                return resp.data["venues"]
+            if self.api_client.strict or not resp.fallback_needed:
+                return []
         if not self.venues_file.exists():
             return []
         with open(self.venues_file, "r", encoding="utf-8") as f:
@@ -141,6 +161,33 @@ class VenueService:
         cleaned_name = name.strip()
         cleaned_address = address.strip()
         cap_val = int(str(capacity).strip())
+
+        if self.api_client is not None:
+            resp = self.api_client.post(
+                "/api/venues",
+                json_body={
+                    "name": cleaned_name,
+                    "address": cleaned_address,
+                    "capacity": cap_val,
+                },
+            )
+            if resp.ok and isinstance(resp.data, dict) and isinstance(resp.data.get("venue"), dict):
+                venue_obj = dict_to_venue(resp.data["venue"])
+                return VenueResult(
+                    success=True,
+                    message=f"'{venue_obj.name}' salonu başarıyla kaydedildi.",
+                    venue=venue_obj,
+                )
+            if self.api_client.strict or not resp.fallback_needed:
+                err_code = "duplicate_name" if resp.status_code == 409 else "api_error"
+                if resp.status_code in (401, 403):
+                    err_code = "forbidden"
+                return VenueResult(
+                    success=False,
+                    error_code=err_code,
+                    message=resp.error or "Salon sunucuya kaydedilemedi.",
+                    field_errors={"name": resp.error} if resp.status_code == 409 else None,
+                )
 
         try:
             venues = self.load_venues()

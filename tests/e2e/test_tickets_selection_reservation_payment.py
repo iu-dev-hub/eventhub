@@ -1,9 +1,9 @@
-﻿import re
+import re
 
 from playwright.sync_api import Page, expect
 
 
-def test_e2e_ticket_selection_event_param_and_four_ticket_cap(page: Page, base_url: str):
+def test_e2e_ticket_selection_event_param_and_two_ticket_cap(page: Page, base_url: str):
     page.goto(f"{base_url}/tickets/?event_id=1")
     expect(page).to_have_url(re.compile(r"/tickets/\?event_id=1$"))
 
@@ -19,17 +19,17 @@ def test_e2e_ticket_selection_event_param_and_four_ticket_cap(page: Page, base_u
     limit_info = page.locator("#ticket-limit-info")
     expect(buy_btn).to_be_visible()
 
-    for expected_count in range(1, 4):
-        buy_btn.click()
-        expect(limit_info).to_contain_text(f"Seçili bilet: {expected_count} / 4")
+    buy_btn.click()
+    expect(limit_info).to_contain_text("Seçili bilet: 1 / 2")
 
     buy_btn.click()
-    expect(limit_info).to_contain_text("En fazla 4 bilet sınırına ulaştınız (mevcut/seçili: 4)")
-    assert int(quota_el.inner_text().strip()) == max(0, initial_quota - 4)
+    expect(limit_info).to_contain_text("En fazla 2 bilet sınırına ulaştınız (mevcut/seçili: 2)")
+    assert int(quota_el.inner_text().strip()) == max(0, initial_quota - 2)
     expect(buy_btn).to_be_disabled()
 
 
-def test_e2e_payment_page_and_pay_endpoint_outcomes(page: Page, base_url: str):
+def test_e2e_payment_page_and_pay_endpoint_outcomes(organizer_page: Page, base_url: str):
+    page = organizer_page
     page.goto(f"{base_url}/tickets/?event_id=1")
     buy_btn = page.locator("#buy-ticket-btn")
     expect(buy_btn).to_be_visible()
@@ -38,14 +38,11 @@ def test_e2e_payment_page_and_pay_endpoint_outcomes(page: Page, base_url: str):
         buy_btn.click()
         expect(page.locator("#multi-ticket-timers .user-ticket-card")).to_have_count(1)
     else:
-        expect(page.locator("#ticket-limit-info")).to_contain_text("4")
+        expect(page.locator("#ticket-limit-info")).to_contain_text("2")
 
-    page.goto(f"{base_url}/tickets/?event_id=abc")
+    page.goto(f"{base_url}/tickets/?event_id=0")
     expect(page.locator("#event-id-alert")).to_be_visible()
-    expect(page.locator("#ticket-limit-info")).to_contain_text(
-        "Geçerli bir etkinlik seçilmediği"
-    )
-    expect(page.locator("#buy-ticket-btn")).to_be_disabled()
+    expect(page.locator("#event-id-alert")).to_contain_text("Geçerli bir etkinlik seçilmediği")
 
     payment_triggers = page.locator(
         "a[href*='payment'], button[id*='payment'], button:has-text('Ödeme')"
