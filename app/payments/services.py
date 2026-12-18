@@ -603,7 +603,7 @@ def build_order_summary(
         db_datetime = _format_event_datetime(row["start_time"])
         db_price = (
             float(row["price"])
-            if row["price"] is not None and float(row["price"]) > 0
+            if row["price"] is not None and float(row["price"]) >= 0
             else default_price
         )
     else:
@@ -623,7 +623,7 @@ def build_order_summary(
     if seat_price is not None:
         try:
             parsed_price = float(seat_price)
-            resolved_price = parsed_price if parsed_price > 0 else db_price
+            resolved_price = parsed_price if parsed_price >= 0 else db_price
         except (TypeError, ValueError):
             resolved_price = db_price
     else:

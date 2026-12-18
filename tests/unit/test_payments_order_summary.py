@@ -58,6 +58,34 @@ def test_build_order_summary_falls_back_when_event_missing(app_ctx):
     assert summary["total_amount_display"] == "300 TL"
 
 
+def test_build_order_summary_preserves_zero_price_for_free_event(app_ctx):
+    """Ücretsiz etkinliklerde (price=0) sipariş özeti 150 TL yerine 0 TL gösterir."""
+    db = get_db()
+    db.execute(
+        "INSERT INTO users (id, email, password_hash, role, organizer_approved) "
+        "VALUES (1, 'org@example.com', 'hash', 'organizer', 1)"
+    )
+    db.execute(
+        "INSERT INTO venues (id, name, address, capacity) "
+        "VALUES (1, 'Küçük Salon', 'İstanbul', 50)"
+    )
+    db.execute(
+        "INSERT INTO events "
+        "(id, title, category, venue_id, start_time, end_time, "
+        "capacity, price, status, organizer_id) "
+        "VALUES (8, 'Ücretsiz Seminer', 'Seminer', 1, '2026-12-20T14:00:00', "
+        "'2026-12-20T16:00:00', 50, 0, 'published', 1)"
+    )
+    db.commit()
+
+    summary = services.build_order_summary(seats=["A1", "A2"], event_id=8)
+
+    assert summary["seat_price"] == 0.0
+    assert summary["seat_price_display"] == "0 TL"
+    assert summary["total_amount"] == 0.0
+    assert summary["total_amount_display"] == "0 TL"
+
+
 def test_format_tl_and_datetime_helpers():
     """Tutar ve tarih biçimlendiriciler tam/ondalıklı ve boş girdileri doğru işler."""
     assert services.format_tl(150.0) == "150 TL"
